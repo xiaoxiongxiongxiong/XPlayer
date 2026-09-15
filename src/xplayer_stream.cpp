@@ -98,7 +98,7 @@ void CXPlayerStream::setSpeed(double speed)
     _speed.store(speed);
 }
 
-bool CXPlayerStream::send(AVPacket & pkt, const bool & over)
+bool CXPlayerStream::send(AVPacket & pkt, int64_t ver, const bool & over)
 {
     if (over)
     {
@@ -127,7 +127,7 @@ bool CXPlayerStream::send(AVPacket & pkt, const bool & over)
 
     if (!_bsf)
     {
-        _pkts.push(pkt);
+        _pkts.push(std::make_pair(ver, pkt));
         return true;
     }
 
@@ -150,7 +150,7 @@ bool CXPlayerStream::send(AVPacket & pkt, const bool & over)
         }
         if (got)
         {
-            _pkts.push(tmp);
+            _pkts.push(std::make_pair(ver, tmp));
         }
     } while (got);
 
@@ -187,6 +187,11 @@ void CXPlayerStream::clear()
 bool CXPlayerStream::isFull()
 {
     return _max_pkts <= _pkts.size();
+}
+
+void CXPlayerStream::updateVersion(int64_t ver)
+{
+    _ver.store(ver);
 }
 
 bool CXPlayerStream::prepare(const std::vector<XPLAYER_PIXEL_FORMAT_TYPE> & formats)
@@ -427,6 +432,7 @@ void CXPlayerStream::uninitAudioSpeex()
 
 void CXPlayerStream::decodeThr()
 {
+    bool flag = false;
     while (_running.load())
     {
         if (_need_reset.load())
@@ -442,12 +448,25 @@ void CXPlayerStream::decodeThr()
             continue;
         }
 
-        AVPacket pkt = {};
+        std::pair<int64_t, AVPacket> tmp;
         bool succ = true;
-        if (_pkts.pop(pkt))
+        if (_pkts.pop(tmp))
         {
+            auto & pkt = tmp.second;
+            if (tmp.first < _ver.load())
+            {
+                av_packet_unref(&pkt);
+                if (!flag)
+                {
+                    flag = true;
+                    _decoder->clear();
+                }
+                continue;
+            }
+
             succ = _decoder->send(&pkt);
             av_packet_unref(&pkt);
+            flag = false;
         }
         else if (!_flushed.load())
         {
@@ -645,9 +664,10 @@ AVFrame * CXPlayerStream::makeAudioFrame(const AVFrame & src, const uint8_t * da
 
 void CXPlayerStream::reset()
 {
-    AVPacket pkt = {};
-    while (_pkts.pop(pkt))
+    std::pair<int64_t, AVPacket> tmp;
+    while (_pkts.pop(tmp))
     {
+        auto & pkt = tmp.second;
         av_packet_unref(&pkt);
     }
     
@@ -660,7 +680,8 @@ void CXPlayerStream::reset()
     _pkts.clear();
     _frms.clear();
     _pkt_dts = AV_NOPTS_VALUE;
-    _decoder->clear();
+    if (_decoder)
+        _decoder->clear();
     if (_speex)
         _speex->clear();
 }

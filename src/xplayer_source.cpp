@@ -220,7 +220,8 @@ bool CXPlayerSource::seek(const int64_t pos)
         return false;
     }
 
-    _is_skip.store(true);
+    _seek_over.store(false);
+    _ver.store(xpu_time_ms());
     _dst_pos_ms.store(pos);
 
     return true;
@@ -228,7 +229,7 @@ bool CXPlayerSource::seek(const int64_t pos)
 
 int64_t CXPlayerSource::progress()
 {
-    if (_is_skip.load() || !_ctx || _ctx->duration() <= 0)
+    if (!_seek_over.load() || !_ctx || _ctx->duration() <= 0)
         return -1LL;
     return _cur_pos_ms.load();
 }
@@ -414,41 +415,21 @@ void CXPlayerSource::uninitVideoRenderer()
 void CXPlayerSource::readPacketsThr()
 {
     std::unique_lock<std::mutex> lck(_mtx);
-    _cond.wait(lck);
+    _cond.wait(lck, [this] { return _is_running.load(); });
+
+    _ver.store(xpu_time_ms());
+    int64_t ver = _ver.load();
 
     while (_is_running.load())
     {
-        if (_is_skip.load())
+        if (!relocate(ver))
         {
-            int stream_index = -1;
-            if (-1 != _video_stream_index.load())
-            {
-                _video_skip_over.store(false);
-                stream_index = _video_stream_index.load();
-            }
-            if (-1 != _audio_stream_index.load())
-            {
-                _audio_skip_over.store(false);
-                if (-1 == stream_index)
-                    stream_index = _audio_stream_index.load();
-            }
-
-            if (0 != _ctx->seek(stream_index, _dst_pos_ms.load()))
-            {
-                xpu_format_string(_err, "%s", _ctx->err());
-                _state.store(XPLAYER_STATE_ERROR);
-                break;
-            }
-
-            while (!_audio_skip_over || !_video_skip_over)
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-
-            _audio_clock.store(-1LL);
-            _is_skip.store(false);
+            _state.store(XPLAYER_STATE_ERROR);
+            break;
         }
 
         while (_is_running.load() && XPLAYER_STATE_PAUSE == _state.load())
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            std::this_thread::sleep_for(std::chrono::microseconds(10));
 
         bool over = false;
         AVPacket pkt = {};
@@ -461,23 +442,23 @@ void CXPlayerSource::readPacketsThr()
         if (over)
         {
             for (auto & stream : _streams)
-                stream.second->send(pkt, true);
+                stream.second->send(pkt, ver, true);
             break;
         }
 
         auto & stream = _streams[pkt.stream_index];
-        while (_is_running.load() && !_is_skip.load() && stream->isFull())
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        while (_is_running.load() && stream->isFull())
+            std::this_thread::sleep_for(std::chrono::microseconds(10));
 
         bool succ = false;
         if (_audio_stream_index.load() == pkt.stream_index)
         {
-            succ = stream->send(pkt);
+            succ = stream->send(pkt, ver);
             _audio_cond.notify_one();
         }
         else if (_video_stream_index.load() == pkt.stream_index)
         {
-            succ = stream->send(pkt);
+            succ = stream->send(pkt, ver);
             _video_cond.notify_one();
         }
 
@@ -502,7 +483,7 @@ void CXPlayerSource::audioPlayThr()
                 _audio_renderer->mute(true);
                 mute_flag = true;
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            std::this_thread::sleep_for(std::chrono::microseconds(20));
         }
 
         if (_audio_stream_index.load() < 0)
@@ -522,19 +503,6 @@ void CXPlayerSource::audioPlayThr()
 
         const auto & stream = _streams[stream_index];
 
-        if (_is_skip.load())
-        {
-            if (!_audio_skip_over)
-            {
-                _cur_pos_ms.store(-1LL);
-                _audio_renderer->mute(true);
-                _streams[stream_index]->clear();
-                mute_flag = true;
-                _audio_skip_over.store(true);
-            }
-            continue;
-        }
-
         if (_speed_changed.load())
         {
             stream->setSpeed(_speed.load());
@@ -546,7 +514,6 @@ void CXPlayerSource::audioPlayThr()
         bool over = false;
         if (!stream->recv(frm, got, over))
         {
-            _err = stream->err();
             _state.store(XPLAYER_STATE_ERROR);
             break;
         }
@@ -598,7 +565,7 @@ void CXPlayerSource::videoPlayThr()
     {
         while (_is_running.load() && XPLAYER_STATE_PLAYING != _state.load())
         {
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            std::this_thread::sleep_for(std::chrono::microseconds(20));
         }
 
         if (_video_stream_index.load() < 0)
@@ -617,25 +584,11 @@ void CXPlayerSource::videoPlayThr()
 
         const auto & stream = _streams[stream_index];
 
-        if (_is_skip.load())
-        {
-            if (!_video_skip_over)
-            {
-                _dst_pos_ms;
-                _cur_pos_ms.store(-1LL);
-                _cur_frames.store(-1LL);
-                stream->clear();
-                _video_skip_over.store(true);
-            }
-            continue;
-        }
-
         AVFrame frm{};
         bool got = false;
         bool over = false;
         if (!stream->recv(frm, got, over))
         {
-            _err = stream->err();
             _state.store(XPLAYER_STATE_ERROR);
             break;
         }
@@ -700,6 +653,39 @@ void CXPlayerSource::videoPlayThr()
     _last_ts = 0;
     _cur_frames.store(0);
     _last_frames.store(0);
+}
+
+bool CXPlayerSource::relocate(int64_t & ver)
+{
+    if (ver == _ver.load())
+        return true;
+
+    int stream_index = -1;
+    if (-1 != _video_stream_index.load())
+    {
+        stream_index = _video_stream_index.load();
+    }
+    else if (-1 != _audio_stream_index.load())
+    {
+        stream_index = _audio_stream_index.load();
+    }
+
+    if (0 != _ctx->seek(stream_index, _dst_pos_ms.load()))
+    {
+        xplayer_log_warn("Seek to %" PRId64 " ms failed in url %s", _dst_pos_ms.load(), _name.c_str());
+        return false;
+    }
+
+    for (const auto & stream : _streams)
+    {
+        stream.second->clear();
+        stream.second->updateVersion(ver);
+    }
+
+    ver = _ver.load();
+    _seek_over.store(true);
+
+    return true;
 }
 
 void CXPlayerSource::changeStream(int & src, const int & dst)

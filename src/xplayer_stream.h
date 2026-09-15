@@ -36,7 +36,7 @@ public:
     void setSpeed(double speed);
 
     // 发包
-    bool send(AVPacket & pkt, const bool & over = false);
+    bool send(AVPacket & pkt, int64_t ver, const bool & over = false);
     // 收帧
     bool recv(AVFrame & frm, bool & got, bool & over);
 
@@ -44,6 +44,9 @@ public:
     void clear();
     // 缓冲区是否已满
     bool isFull();
+
+    // 更新版本
+    void updateVersion(int64_t ver);
 
     // 准备
     bool prepare(const std::vector<XPLAYER_PIXEL_FORMAT_TYPE> & formats);
@@ -115,6 +118,8 @@ private:
     std::atomic_bool _decode_error = { false };
     // 是否需要重置
     std::atomic_bool _need_reset = { false };
+    // 最新版本号
+    std::atomic_int64_t _ver = { 0 };
 
     // 编解码器参数
     AVCodecParameters * _codecpar = nullptr;
@@ -147,7 +152,7 @@ private:
     // 最后一包时码
     int64_t _pkt_dts = 0;
     // 数据包队列
-    CXPlayerQueue<AVPacket> _pkts;
+    CXPlayerQueue<std::pair<int64_t, AVPacket>> _pkts;
 
     // 缓冲帧个数
     int _max_frms = 5;

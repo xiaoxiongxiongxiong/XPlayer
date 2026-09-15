@@ -98,6 +98,9 @@ private:
     // 视频播放线程
     void videoPlayThr();
 
+    // 重新定位
+    bool relocate(int64_t & ver);
+
     // 切换流
     void changeStream(int & src, const int & dst);
 
@@ -119,15 +122,19 @@ private:
 
     // 是否运行中
     std::atomic_bool _is_running = { false };
-    // 是否需要跳跃
-    std::atomic_bool _is_skip = { false };
+
+    // seek相关
+    // 是否seek完成
+    std::atomic_bool _seek_over = { true };
+    // 目标位置
+    std::atomic_int64_t _dst_pos_ms = { -1 };
+    // 当前版本号
+    std::atomic_int64_t _ver = { 0 };
 
     // 音量
     std::atomic_int _volume = { 64 };
     // 当前位置
     std::atomic_int64_t _cur_pos_ms = { 0 };
-    // 目标位置
-    std::atomic_int64_t _dst_pos_ms = { -1 };
     // 音频时钟
     std::atomic_int64_t _audio_clock = { 0 };
 
@@ -153,8 +160,6 @@ private:
     std::mutex _audio_mtx;
     // 音频信号量
     std::condition_variable _audio_cond;
-    // 是否跳转完成
-    std::atomic_bool _audio_skip_over = { true };
     // 是否播放完成
     std::atomic_bool _audio_play_over = { false };
     // 音频流索引
@@ -168,8 +173,6 @@ private:
     std::mutex _video_mtx;
     // 视频信号量
     std::condition_variable _video_cond;
-    // 是否跳转完成
-    std::atomic_bool _video_skip_over = { true };
     // 是否播放完成
     std::atomic_bool _video_play_over = { false };
     // 视频流索引
@@ -202,9 +205,6 @@ private:
 
     // 文件名
     std::string _name;
-
-    // 错误信息
-    std::string _err;
 };
 
 #endif
