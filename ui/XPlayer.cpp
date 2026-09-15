@@ -1016,6 +1016,10 @@ bool XPlayer::loadConfig()
     const auto strVodPath = path + "/config/vod.json";
     const auto strLivePath = path + "/config/live.json";
 
+    auto strLogFile = QString::fromStdString(xpu_ms2str(xpu_time_ms()));
+    strLogFile.remove(':').replace(' ', '_').replace('.', '_').append(".log");
+    auto strLogPath = path.toLocal8Bit().toStdString().append("/logs/").append(strLogFile.toStdString());
+
     CXPlayerConfig::uniqueInstance().load(strConfigPath.toLocal8Bit().toStdString());
     auto strFontPath = QString::fromStdString(CXPlayerConfig::uniqueInstance().get<xplayer_font_path_t>());
     if (strFontPath.isEmpty())
@@ -1036,6 +1040,8 @@ bool XPlayer::loadConfig()
     CXPlayerSource::uniqueInstance().setVolume(vol);
 
     showPlayModeIcon(CXPlayerConfig::uniqueInstance().get<xplayer_common_mode_t>());
+
+    CXPlayerLog::uniqueInstance().open(strLogPath, XPLAYER_LOG_LEVEL::XPLAYER_LOG_INFO);
 
     return true;
 }
