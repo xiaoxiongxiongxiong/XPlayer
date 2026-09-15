@@ -207,6 +207,27 @@ std::string xpu_time2str(int64_t ms)
     return str;
 }
 
+std::string xpu_ms2str(int64_t ms)
+{
+    std::string str;
+
+    auto seconds = static_cast<time_t>(ms / 1000);
+    std::tm * bt = std::localtime(&seconds);
+
+    str = xpu_format_string(
+        "%04d:%02d:%02d %02d:%02d:%02d.%03d",
+        bt->tm_year + 1900,
+        bt->tm_mon + 1,
+        bt->tm_mday,
+        bt->tm_hour,
+        bt->tm_min,
+        bt->tm_sec,
+        static_cast<int>(ms % 1000)
+    );
+
+    return str;
+}
+
 int64_t xpu_time_ms()
 {
     auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch());
