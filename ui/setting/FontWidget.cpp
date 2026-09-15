@@ -7,8 +7,9 @@
 #include "xplayer_config.h"
 #include "xplayer_source.h"
 
-FontWidget::FontWidget(QWidget *parent)
-    : QDialog(parent)
+FontWidget::FontWidget(CXPlayerSource * ctx, QWidget *parent)
+    : m_ptrContext(ctx),
+    QDialog(parent)
 {
     ui.setupUi(this);
 
@@ -54,15 +55,17 @@ void FontWidget::onSliderValueChanged(int value)
     CXPlayerConfig::uniqueInstance().set<xplayer_font_color_t>(color);
     CXPlayerConfig::uniqueInstance().set<xplayer_font_size_t>(size);
 
-    CXPlayerSource::uniqueInstance().setFontSize(size);
-    CXPlayerSource::uniqueInstance().setFontColor(color);
+    if (m_ptrContext)
+    {
+        m_ptrContext->setFontSize(size);
+        m_ptrContext->setFontColor(color);
+    }
 }
 
 void FontWidget::onComboxSelected(int index)
 {
     auto path = ui.m_cboPath->itemData(index).toString();
     CXPlayerConfig::uniqueInstance().set<xplayer_font_path_t>(path.toStdString());
-    CXPlayerSource::uniqueInstance().setFontPath(path.toStdString());
 }
 
 void FontWidget::traversePath()

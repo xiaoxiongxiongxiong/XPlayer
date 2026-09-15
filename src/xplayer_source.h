@@ -1,7 +1,6 @@
 ﻿#ifndef __XPLAYER_SOURCE_H__
 #define __XPLAYER_SOURCE_H__
 
-#include <cstdbool>
 #include <cstdint>
 #include <string>
 #include <thread>
@@ -20,21 +19,8 @@ class ICXPlayerVideoRenderer;
 class CXPlayerSource final
 {
 public:
-    // 删除拷贝
-    CXPlayerSource(const CXPlayerSource &) = delete;
-    // 删除赋值
-    CXPlayerSource & operator=(const CXPlayerSource &) = delete;
-    // 删除移动
-    CXPlayerSource(CXPlayerSource &&) noexcept = delete;
-    // 删除移动赋值
-    CXPlayerSource & operator=(CXPlayerSource &&) noexcept = delete;
-
-    // 全局唯一访问点
-    static CXPlayerSource & uniqueInstance()
-    {
-        static CXPlayerSource instance;
-        return instance;
-    }
+    CXPlayerSource();
+    ~CXPlayerSource();
 
     // 设置字体路径 需在open之前调用
     void setFontPath(const std::string & path);
@@ -87,13 +73,7 @@ public:
     // 状态
     XPLAYER_STATE state() const;
 
-    // 错误信息
-    const char * err() const;
-
 private:
-    CXPlayerSource();
-    ~CXPlayerSource();
-
     // 创建流
     bool createStreams();
     // 销毁流

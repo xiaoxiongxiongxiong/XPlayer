@@ -3,12 +3,14 @@
 #include <QDialog>
 #include "ui_FontWidget.h"
 
+class CXPlayerSource;
+
 class FontWidget : public QDialog
 {
     Q_OBJECT
 
 public:
-    FontWidget(QWidget *parent = nullptr);
+    FontWidget(CXPlayerSource * ctx, QWidget *parent = nullptr);
     ~FontWidget();
 
 public slots:
@@ -24,5 +26,7 @@ private:
 
 private:
     Ui::FontWidgetClass ui;
+
+    std::unique_ptr<CXPlayerSource> m_ptrContext = nullptr;
 };
 

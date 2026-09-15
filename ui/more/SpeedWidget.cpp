@@ -8,8 +8,9 @@
 #include "xplayer_config.h"
 #include "xplayer_source.h"
 
-CSpeedWidget::CSpeedWidget(QWidget *parent)
-    : QWidget(parent)
+CSpeedWidget::CSpeedWidget(CXPlayerSource * ctx, QWidget *parent)
+    : m_ptrContext(ctx),
+    QWidget(parent)
 {
     ui.setupUi(this);
 
@@ -68,9 +69,10 @@ void CSpeedWidget::onRadioButtonToggled(int id, bool checked)
 
     auto * rad = m_grpSpeed->button(id);
     auto speed = rad->property("speed").toFloat();
-    CXPlayerSource::uniqueInstance().setSpeed(speed);
     CXPlayerConfig::uniqueInstance().set<xplayer_speed_realtime_t>(speed);
     CXPlayerConfig::uniqueInstance().set<xplayer_speed_id_t>(id);
+    if (m_ptrContext)
+        m_ptrContext->setSpeed(speed);
 }
 
 void CSpeedWidget::onSliderValueChanged(int value)
@@ -79,9 +81,10 @@ void CSpeedWidget::onSliderValueChanged(int value)
     auto str = QString::number(speed, 'f', 1);
     ui.m_radCustom->setText(QStringLiteral("自定义 (%1)").arg(str));
     ui.m_radCustom->setProperty("speed", speed);
-    CXPlayerSource::uniqueInstance().setSpeed(speed);
     CXPlayerConfig::uniqueInstance().set<xplayer_speed_realtime_t>(speed);
     CXPlayerConfig::uniqueInstance().set<xplayer_speed_custom_t>(speed);
+    if (m_ptrContext)
+        m_ptrContext->setSpeed(speed);
 }
 
 void CSpeedWidget::paintEvent(QPaintEvent * event)

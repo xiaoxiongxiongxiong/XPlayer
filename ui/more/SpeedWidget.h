@@ -4,12 +4,14 @@
 #include <QWidget>
 #include "ui_SpeedWidget.h"
 
+class CXPlayerSource;
+
 class CSpeedWidget : public QWidget
 {
     Q_OBJECT
 
 public:
-    explicit CSpeedWidget(QWidget *parent = nullptr);
+    explicit CSpeedWidget(CXPlayerSource * ctx, QWidget * parent = nullptr);
     ~CSpeedWidget();
 
 public slots:
@@ -24,6 +26,7 @@ private:
     Ui::CSpeedWidget ui;
 
     QButtonGroup * m_grpSpeed = nullptr;
+    std::unique_ptr<CXPlayerSource> m_ptrContext = nullptr;
 };
 
 #endif // SPEEDWIDGET_H

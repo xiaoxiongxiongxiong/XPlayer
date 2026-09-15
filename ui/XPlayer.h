@@ -9,6 +9,7 @@ class QMenuBar;
 class CSliderWidget;
 class CRecordWidget;
 class CSpeedWidget;
+class CXPlayerSource;
 
 class XPlayer : public QMainWindow
 {
@@ -137,6 +138,8 @@ private:
     bool m_blFullScreen = false;
     // 
     QWidget * m_wndScreenParent = nullptr;
+
+    std::unique_ptr<CXPlayerSource> m_ptrContext = nullptr;
 
     int m_iTid = -1;
 };

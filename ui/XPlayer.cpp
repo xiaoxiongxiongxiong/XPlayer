@@ -123,10 +123,10 @@ void XPlayer::keyPressEvent(QKeyEvent * event)
 
 void XPlayer::keyReleaseEvent(QKeyEvent * event)
 {
-    if (Qt::Key_Tab == event->key())
+    if (Qt::Key_Tab == event->key() && m_ptrContext)
     {
         static bool flag = true;
-        CXPlayerSource::uniqueInstance().showDetail(flag);
+        m_ptrContext->showDetail(flag);
         flag = !flag;
     }
 
@@ -203,25 +203,25 @@ void XPlayer::mouseReleaseEvent(QMouseEvent * event)
 
 void XPlayer::resizeEvent(QResizeEvent * event)
 {
-    if (XPLAYER_STATE_NONE != CXPlayerSource::uniqueInstance().state())
+    if (m_ptrContext && XPLAYER_STATE_NONE != m_ptrContext->state())
     {
         int width = 0, height = 0;
         getDisplaySize(width, height);
-        CXPlayerSource::uniqueInstance().resize(width, height);
+        m_ptrContext->resize(width, height);
     }
 }
 
 void XPlayer::timerEvent(QTimerEvent * event)
 {
-    if (m_iTid == event->timerId() && XPLAYER_STATE_NONE != CXPlayerSource::uniqueInstance().state())
+    if (m_iTid == event->timerId() && m_ptrContext && XPLAYER_STATE_NONE != m_ptrContext->state())
     {
-        if (XPLAYER_STATE_OVER == CXPlayerSource::uniqueInstance().state())
+        if (XPLAYER_STATE_OVER == m_ptrContext->state())
         {
             cleanup();
             return;
         }
 
-        auto pos = static_cast<int>(CXPlayerSource::uniqueInstance().progress());
+        auto pos = static_cast<int>(m_ptrContext->progress());
         if (pos > 0)
             ui.m_sldProgress->setValue(pos);
     }
@@ -245,7 +245,8 @@ bool XPlayer::eventFilter(QObject * obj, QEvent * event)
             int range = ui.m_sldProgress->maximum() - ui.m_sldProgress->minimum();
             int value = ui.m_sldProgress->minimum() + qRound(ratio * range);
             ui.m_sldProgress->setValue(value);
-            CXPlayerSource::uniqueInstance().seek(value);
+            if (m_ptrContext)
+                m_ptrContext->seek(value);
             return true;
         }
     }
@@ -361,13 +362,15 @@ void XPlayer::onBtnClickedVolume()
     if (val > 0)
     {
         m_pVolumeWidget->setValue(0);
-        CXPlayerSource::uniqueInstance().setVolume(0);
+        if (m_ptrContext)
+            m_ptrContext->setVolume(0);
         ui.m_btnVolume->setIcon(QIcon(":/XPlayer/res/silence.ico"));
     }
     else
     {
         m_pVolumeWidget->setValue(50);
-        CXPlayerSource::uniqueInstance().setVolume(64);
+        if (m_ptrContext)
+            m_ptrContext->setVolume(64);
         ui.m_btnVolume->setIcon(QIcon(":/XPlayer/res/voice.ico"));
     }
 }
@@ -408,7 +411,7 @@ void XPlayer::onBtnClickedLive()
 
 void XPlayer::onBtnClickedFont()
 {
-    FontWidget fw;
+    FontWidget fw(m_ptrContext.get());
     fw.exec();
 }
 
@@ -430,7 +433,10 @@ void XPlayer::onBtnClickedMode()
 
 void XPlayer::onBtnClickedCtrl()
 {
-    const auto & state = CXPlayerSource::uniqueInstance().state();
+    if (!m_ptrContext)
+        return;
+
+    const auto & state = m_ptrContext->state();
     if (XPLAYER_STATE_NONE == state)
         return;
 
@@ -438,13 +444,13 @@ void XPlayer::onBtnClickedCtrl()
     {
         ui.m_btnCtrl->setIcon(QIcon(":/XPlayer/res/pause.ico"));
         ui.m_btnCtrl->setToolTip(QStringLiteral("播放"));
-        CXPlayerSource::uniqueInstance().pause(true);
+        m_ptrContext->pause(true);
     }
     else if (XPLAYER_STATE_PAUSE == state)
     {
         ui.m_btnCtrl->setIcon(QIcon(":/XPlayer/res/play.ico"));
         ui.m_btnCtrl->setToolTip(QStringLiteral("暂停"));
-        CXPlayerSource::uniqueInstance().pause(false);
+        m_ptrContext->pause(false);
     }
 }
 
@@ -484,7 +490,7 @@ void XPlayer::onBtnClickedMore()
 void XPlayer::onBtnClickedSpeed()
 {
     if (nullptr == m_pSpeedWidget)
-        m_pSpeedWidget = new CSpeedWidget(this);
+        m_pSpeedWidget = new CSpeedWidget(m_ptrContext.get(), this);
 
     if (nullptr == m_pSpeedWidget)
     {
@@ -529,7 +535,8 @@ void XPlayer::onVolumeChanged(int vol)
         ui.m_btnVolume->setIcon(QIcon(":/XPlayer/res/silence.ico"));
     else
         ui.m_btnVolume->setIcon(QIcon(":/XPlayer/res/voice.ico"));
-    CXPlayerSource::uniqueInstance().setVolume(vol);
+    if (m_ptrContext)
+        m_ptrContext->setVolume(vol);
     CXPlayerConfig::uniqueInstance().set<xplayer_audio_volume_t>(vol);
 }
 
@@ -550,7 +557,8 @@ void XPlayer::onVideoRendererTriggered(QAction * action)
         return;
 
     auto mode = static_cast<XPLAYER_VIDEO_RENDERER_TYPE>(action->data().toInt());
-    CXPlayerSource::uniqueInstance().selectVideoRenderer(mode);
+    if (m_ptrContext)
+        m_ptrContext->selectVideoRenderer(mode);
 }
 
 void XPlayer::onVideoTracksTriggered(QAction * action)
@@ -559,7 +567,8 @@ void XPlayer::onVideoTracksTriggered(QAction * action)
         return;
 
     auto index = action->data().toInt();
-    CXPlayerSource::uniqueInstance().selectStream(index, true);
+    if (m_ptrContext)
+        m_ptrContext->selectStream(index, true);
 }
 
 void XPlayer::onAudioTracksTriggered(QAction * action)
@@ -568,7 +577,8 @@ void XPlayer::onAudioTracksTriggered(QAction * action)
         return;
 
     auto index = action->data().toInt();
-    CXPlayerSource::uniqueInstance().selectStream(index, false);
+    if (m_ptrContext)
+        m_ptrContext->selectStream(index, false);
 }
 
 void XPlayer::moveCenter()
@@ -866,14 +876,20 @@ void XPlayer::updateCursorShape(const QPoint & pt)
 
 void XPlayer::play(const std::string & url)
 {
-    if (!CXPlayerSource::uniqueInstance().open(url))
+    m_ptrContext = std::make_unique<CXPlayerSource>();
+
+    m_ptrContext->setFontPath(CXPlayerConfig::uniqueInstance().get<xplayer_font_path_t>());
+    m_ptrContext->setFontSize(CXPlayerConfig::uniqueInstance().get<xplayer_font_size_t>());
+    m_ptrContext->setFontColor(CXPlayerConfig::uniqueInstance().get<xplayer_font_color_t>());
+    m_ptrContext->setVolume(CXPlayerConfig::uniqueInstance().get<xplayer_audio_volume_t>());
+
+    if (!m_ptrContext->open(url))
     {
-        auto * err = CXPlayerSource::uniqueInstance().err();
-        QMessageBox::warning(this, QStringLiteral("警告"), QStringLiteral("%1！").arg(err));
+        QMessageBox::warning(this, QStringLiteral("警告"), QStringLiteral("打开失败！"));
         return;
     }
 
-    int64_t duration_ms = CXPlayerSource::uniqueInstance().duration();
+    int64_t duration_ms = m_ptrContext->duration();
     if (duration_ms > 0)
     {
         ui.m_sldProgress->setEnabled(true);
@@ -884,7 +900,7 @@ void XPlayer::play(const std::string & url)
 
     std::vector<int> ais;
     std::vector<int> vis;
-    CXPlayerSource::uniqueInstance().getStreamsInfo(ais, vis);
+    m_ptrContext->getStreamsInfo(ais, vis);
 
     auto actions = m_grpAudioTracks->actions();
     if (1 == actions.size() && !ais.empty())
@@ -936,11 +952,10 @@ void XPlayer::play(const std::string & url)
     }
 
     auto speed = CXPlayerConfig::uniqueInstance().get<xplayer_speed_realtime_t>();
-    CXPlayerSource::uniqueInstance().setSpeed(speed);
-    if (!CXPlayerSource::uniqueInstance().play(ui.m_wndScreen, width, height, device.toStdString()))
+    m_ptrContext->setSpeed(speed);
+    if (!m_ptrContext->play(ui.m_wndScreen, width, height, device.toStdString()))
     {
-        auto * err = CXPlayerSource::uniqueInstance().err();
-        QMessageBox::warning(this, QStringLiteral("警告"), QStringLiteral("%1！").arg(err));
+        QMessageBox::warning(this, QStringLiteral("警告"), QStringLiteral("播放失败！"));
         return;
     }
     ui.m_btnCtrl->setIcon(QIcon(":/XPlayer/res/play.ico"));
@@ -950,9 +965,11 @@ void XPlayer::play(const std::string & url)
 
 void XPlayer::cleanup()
 {
-    if (XPLAYER_STATE_NONE != CXPlayerSource::uniqueInstance().state())
+    if (m_ptrContext && XPLAYER_STATE_NONE != m_ptrContext->state())
     {
-        CXPlayerSource::uniqueInstance().close();
+        m_ptrContext->close();
+        m_ptrContext.reset();
+        m_ptrContext = nullptr;
     }
 
     if (m_iTid > -1)
@@ -1032,13 +1049,8 @@ bool XPlayer::loadConfig()
     m_pVodWidget->loadRecord(strVodPath);
     m_pLiveWidget->loadRecord(strLivePath);
 
-    CXPlayerSource::uniqueInstance().setFontPath(strFontPath.toUtf8().toStdString());
-    CXPlayerSource::uniqueInstance().setFontSize(CXPlayerConfig::uniqueInstance().get<xplayer_font_size_t>());
-    CXPlayerSource::uniqueInstance().setFontColor(CXPlayerConfig::uniqueInstance().get<xplayer_font_color_t>());
-
     const auto vol = CXPlayerConfig::uniqueInstance().get<xplayer_audio_volume_t>();
     m_pVolumeWidget->setValue(vol);
-    CXPlayerSource::uniqueInstance().setVolume(vol);
 
     showPlayModeIcon(CXPlayerConfig::uniqueInstance().get<xplayer_common_mode_t>());
 
@@ -1086,11 +1098,11 @@ void XPlayer::toggleFullScreen()
         m_blFullScreen = false;
     }
 
-    if (XPLAYER_STATE_NONE != CXPlayerSource::uniqueInstance().state())
+    if (m_ptrContext && XPLAYER_STATE_NONE != m_ptrContext->state())
     {
         int width = 0, height = 0;
         getDisplaySize(width, height);
-        CXPlayerSource::uniqueInstance().resize(width, height);
+        m_ptrContext->resize(width, height);
     }
 }
 
