@@ -34,7 +34,7 @@ bool CXPlayerConfig::load(const std::string & path)
         _ctx = std::make_unique<xplayer_config_t>();
         if (nullptr == _ctx)
         {
-            xpu_format_string(_err, "make_unique failed");
+            _err = xpu_format_string("make_unique failed");
             return false;
         }
     }
@@ -50,7 +50,7 @@ bool CXPlayerConfig::load(const std::string & path)
         }
         catch (...)
         {
-            xpu_format_string(_err, "Parse error");
+            _err = xpu_format_string("Parse error");
             _ctx->ctx = nlohmann::ordered_json::object();
             init_defaults();
             return false;
@@ -58,7 +58,7 @@ bool CXPlayerConfig::load(const std::string & path)
     }
     else
     {
-        xpu_format_string(_err, "File not found, using defaults");
+        _err = xpu_format_string("File not found, using defaults");
         _ctx->ctx = nlohmann::ordered_json::object();
         init_defaults();
         return false;
@@ -77,7 +77,7 @@ void CXPlayerConfig::unload()
         _ctx = std::make_unique<xplayer_config_t>();
         if (nullptr == _ctx)
         {
-            xpu_format_string(_err, "make_unique failed");
+            _err = xpu_format_string("make_unique failed");
             return;
         }
     }
@@ -89,7 +89,7 @@ void CXPlayerConfig::unload()
     }
     catch (const std::exception & e)
     {
-        xpu_format_string(_err, "%s", e.what());
+        _err = xpu_format_string("%s", e.what());
     }
 }
 

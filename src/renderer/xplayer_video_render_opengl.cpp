@@ -65,7 +65,7 @@ bool CXPlayerVideoRenderOpengl::create(const void * wnd, int width, int height)
 {
     if (nullptr == wnd || width <= 0 || height <= 0)
     {
-        xpu_format_string(_err, "Input param is invalid");
+        _err = xpu_format_string("Input param is invalid");
         return false;
     }
 
@@ -94,7 +94,7 @@ bool CXPlayerVideoRenderOpengl::renderer(int width, int height, XPLAYER_PIXEL_FO
     auto found = _opts.find(format);
     if (_opts.end() == found)
     {
-        xpu_format_string(_err, "Unsupported format %d", format);
+        _err = xpu_format_string("Unsupported format %d", format);
         return false;
     }
 
@@ -272,7 +272,7 @@ GLuint CXPlayerVideoRenderOpengl::compileShader(GLenum type, const std::string &
     {
         char buff[512] = {};
         glGetShaderInfoLog(shader, 512, nullptr, buff);
-        xpu_format_string(_err, "%s", buff);
+        _err = xpu_format_string("%s", buff);
         glDeleteShader(shader);
         shader = 0;
     }
@@ -392,7 +392,7 @@ bool CXPlayerVideoRenderOpengl::initShader(const std::string & path, GLuint vert
     {
         char buff[512] = {};
         glGetProgramInfoLog(program, 512, nullptr, buff);
-        xpu_format_string(_err, "%s", buff);
+        _err = xpu_format_string("%s", buff);
         goto end;
     }
 
@@ -418,7 +418,7 @@ bool CXPlayerVideoRenderOpengl::initTextures(const XPLAYER_PIXEL_FORMAT_TYPE & f
     auto found = _opts.find(format);
     if (_opts.end() == found)
     {
-        xpu_format_string(_err, "Unsupported pixel format %d", format);
+        _err = xpu_format_string("Unsupported pixel format %d", format);
         return false;
     }
 
@@ -583,7 +583,7 @@ bool CXPlayerVideoRenderOpengl::cacheYUV420P(const int & index, uint8_t * data[8
 {
     if (nullptr == data[0] || nullptr == data[1] || nullptr == data[2])
     {
-        xpu_format_string(_err, "Invalid params");
+        _err = xpu_format_string("Invalid params");
         return false;
     }
 
@@ -621,7 +621,7 @@ bool CXPlayerVideoRenderOpengl::cacheYUV420P10(const int & index, uint8_t * data
 {
     if (nullptr == data[0] || nullptr == data[1] || nullptr == data[2])
     {
-        xpu_format_string(_err, "Invalid params");
+        _err = xpu_format_string("Invalid params");
         return false;
     }
 
@@ -644,7 +644,7 @@ bool CXPlayerVideoRenderOpengl::cacheNV12(const int & index, uint8_t * data[8], 
 {
     if (nullptr == data[0] || nullptr == data[1])
     {
-        xpu_format_string(_err, "Invalid params");
+        _err = xpu_format_string("Invalid params");
         return false;
     }
 
@@ -670,7 +670,7 @@ bool CXPlayerVideoRenderOpengl::cacheP010(const int & index, uint8_t * data[8], 
 {
     if (nullptr == data[0] || nullptr == data[1])
     {
-        xpu_format_string(_err, "Invalid params");
+        _err = xpu_format_string("Invalid params");
         return false;
     }
 
@@ -841,7 +841,7 @@ bool CXPlayerVideoRenderOpengl::rendererText(const std::string & str)
         SDL_Surface * surface = TTF_RenderUTF8_Blended(_font_ctx, val.c_str(), font_color);
         if (nullptr == surface)
         {
-            xpu_format_string(_err, "TTF_RenderUTF8_Blended error: %s", TTF_GetError());
+            _err = xpu_format_string("TTF_RenderUTF8_Blended error: %s", TTF_GetError());
             return false;
         }
 

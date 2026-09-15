@@ -27,7 +27,7 @@ bool CXPlayerStream::init(const AVCodecParameters * codecpar, const AVRational &
 {
     if (nullptr == codecpar)
     {
-        xpu_format_string(_err, "Invalid params");
+        _err = xpu_format_string("Invalid params");
         return false;
     }
 
@@ -46,14 +46,14 @@ bool CXPlayerStream::init(const AVCodecParameters * codecpar, const AVRational &
     }
     else
     {
-        xpu_format_string(_err, "Unsupported codec type: %d", codecpar->codec_type);
+        _err = xpu_format_string("Unsupported codec type: %d", codecpar->codec_type);
         return false;
     }
 
     _codecpar = avcodec_parameters_alloc();
     if (nullptr == _codecpar)
     {
-        xpu_format_string(_err, "avcodec_parameters_alloc failed");
+        _err = xpu_format_string("avcodec_parameters_alloc failed");
         return false;
     }
 
@@ -62,7 +62,7 @@ bool CXPlayerStream::init(const AVCodecParameters * codecpar, const AVRational &
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = { 0 };
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(_err, "%s", buff);
+        _err = xpu_format_string("%s", buff);
         avcodec_parameters_free(&_codecpar);
         return false;
     }
@@ -108,13 +108,13 @@ bool CXPlayerStream::send(AVPacket & pkt, const bool & over)
 
     if (_index != pkt.stream_index)
     {
-        xpu_format_string(_err, "Stream index mismatch");
+        _err = xpu_format_string("Stream index mismatch");
         return false;
     }
 
     if (AV_NOPTS_VALUE != pkt.dts && AV_NOPTS_VALUE != _pkt_dts && pkt.dts < _pkt_dts)
     {
-        xpu_format_string(_err, "Recv non-increasing timecode");
+        _err = xpu_format_string("Recv non-increasing timecode");
         return false;
     }
 
@@ -206,7 +206,7 @@ bool CXPlayerStream::prepare(const std::vector<XPLAYER_PIXEL_FORMAT_TYPE> & form
     }
     catch (const std::exception & e)
     {
-        xpu_format_string(_err, "%s", e.what());
+        _err = xpu_format_string("%s", e.what());
         return false;
     }
 
@@ -241,7 +241,7 @@ bool CXPlayerStream::createFilter()
     _bsf = std::make_unique<CXPlayerFilterBsf>();
     if (nullptr == _bsf)
     {
-        xpu_format_string(_err, "Create filter failed");
+        _err = xpu_format_string("Create filter failed");
         return false;
     }
 
@@ -278,7 +278,7 @@ bool CXPlayerStream::createDecoder()
     _decoder = CXPlayerDecoderFactory::create(XPLAYER_DECODER_SOFTWARE, _codecpar);
     if (nullptr == _decoder)
     {
-        xpu_format_string(_err, "Create software decoder failed");
+        _err = xpu_format_string("Create software decoder failed");
         return false;
     }
 
@@ -301,14 +301,14 @@ bool CXPlayerStream::initRescaler(int format, int width, int height)
 
     if (_formats.empty())
     {
-        xpu_format_string(_err, "Supported pixel format is empty");
+        _err = xpu_format_string("Supported pixel format is empty");
         return false;
     }
 
     _rescaler = std::make_unique<CXPlayerVideoRescaler>();
     if (nullptr == _rescaler)
     {
-        xpu_format_string(_err, "Create CXPlayerVideoRescaler instance failed");
+        _err = xpu_format_string("Create CXPlayerVideoRescaler instance failed");
         return false;
     }
 
@@ -349,7 +349,7 @@ bool CXPlayerStream::initResampler(const AVChannelLayout & layout, int format, i
 {
     if (nullptr == _codecpar)
     {
-        xpu_format_string(_err, "Invalid params");
+        _err = xpu_format_string("Invalid params");
         return false;
     }
 
@@ -359,7 +359,7 @@ bool CXPlayerStream::initResampler(const AVChannelLayout & layout, int format, i
     _resampler = std::make_unique<CXPlayerAudioResampler>();
     if (nullptr == _resampler)
     {
-        xpu_format_string(_err, "Create CXPlayerAudioResampler instance failed");
+        _err = xpu_format_string("Create CXPlayerAudioResampler instance failed");
         return false;
     }
 
@@ -398,7 +398,7 @@ bool CXPlayerStream::initAudioSpeex(int channels, int sample_rate, int frame_siz
     _speex = std::make_unique<CXPlayerAudioSpeex>();
     if (nullptr == _speex)
     {
-        xpu_format_string(_err, "Create CXPlayerAudioSpeex instance failed");
+        _err = xpu_format_string("Create CXPlayerAudioSpeex instance failed");
         return false;
     }
 
@@ -514,7 +514,7 @@ bool CXPlayerStream::processVideoFrame(const AVFrame & src)
     AVFrame * frm = av_frame_alloc();
     if (nullptr == frm)
     {
-        xpu_format_string(_err, "No enough memory");
+        _err = xpu_format_string("No enough memory");
         return false;
     }
 
@@ -526,7 +526,7 @@ bool CXPlayerStream::processVideoFrame(const AVFrame & src)
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(_err, "%s", buff);
+        _err = xpu_format_string("%s", buff);
         av_frame_free(&frm);
         return false;
     }
@@ -536,7 +536,7 @@ bool CXPlayerStream::processVideoFrame(const AVFrame & src)
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(_err, "%s", buff);
+        _err = xpu_format_string("%s", buff);
         av_frame_free(&frm);
         return false;
     }
@@ -607,7 +607,7 @@ AVFrame * CXPlayerStream::makeAudioFrame(const AVFrame & src, const uint8_t * da
     AVFrame * frm = av_frame_alloc();
     if (nullptr == frm)
     {
-        xpu_format_string(_err, "No enough memory");
+        _err = xpu_format_string("No enough memory");
         return false;
     }
 
@@ -622,7 +622,7 @@ AVFrame * CXPlayerStream::makeAudioFrame(const AVFrame & src, const uint8_t * da
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(_err, "%s", buff);
+        _err = xpu_format_string("%s", buff);
         av_frame_free(&frm);
         return false;
     }
@@ -632,7 +632,7 @@ AVFrame * CXPlayerStream::makeAudioFrame(const AVFrame & src, const uint8_t * da
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(_err, "%s", buff);
+        _err = xpu_format_string("%s", buff);
         av_frame_free(&frm);
         return false;
     }

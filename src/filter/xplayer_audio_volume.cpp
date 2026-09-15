@@ -13,14 +13,14 @@ bool CXPlayerAudioVolume::create(int sample_rate, int format, uint64_t channel_l
     _graph = avfilter_graph_alloc();
     if (nullptr == _graph)
     {
-        xpu_format_string(_err, "avfilter_graph_alloc failed");
+        _err = xpu_format_string("avfilter_graph_alloc failed");
         return false;
     }
 
     const auto * abuffer = avfilter_get_by_name("abuffer");
     if (nullptr == abuffer)
     {
-        xpu_format_string(_err, "avfilter_get_by_name 'abuffer' failed");
+        _err = xpu_format_string("avfilter_get_by_name 'abuffer' failed");
         return false;
     }
 
@@ -68,7 +68,7 @@ fail:
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(_err, "%s", buff);
+        _err = xpu_format_string("%s", buff);
     }
 
     if (nullptr != _graph)
@@ -91,7 +91,7 @@ bool CXPlayerAudioVolume::send(AVFrame & frm)
 {
     if (nullptr == _ctx)
     {
-        xpu_format_string(_err, "Not init yet");
+        _err = xpu_format_string("Not init yet");
         return false;
     }
 
@@ -100,7 +100,7 @@ bool CXPlayerAudioVolume::send(AVFrame & frm)
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(_err, "%s", buff);
+        _err = xpu_format_string("%s", buff);
         return false;
     }
 
@@ -111,7 +111,7 @@ bool CXPlayerAudioVolume::recv(AVFrame & frm, bool & got, bool & over)
 {
     if (nullptr == _sink_ctx)
     {
-        xpu_format_string(_err, "Not init yet");
+        _err = xpu_format_string("Not init yet");
         return false;
     }
 
@@ -132,7 +132,7 @@ bool CXPlayerAudioVolume::recv(AVFrame & frm, bool & got, bool & over)
 
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(_err, "%s", buff);
+        _err = xpu_format_string("%s", buff);
 
         return false;
     }

@@ -18,14 +18,14 @@ bool ICXPlayerVideoRenderer::openFont(const std::string & path, int size)
 {
 	if (path.empty() || size < 1)
 	{
-		xpu_format_string(_err, "Font path or size is invalid");
+		_err = xpu_format_string("Font path or size is invalid");
 		return false;
 	}
 
 	_font_ctx = TTF_OpenFont(path.c_str(), size);
 	if (nullptr == _font_ctx)
 	{
-		xpu_format_string(_err, "TTF_OpenFont error: %s", TTF_GetError());
+		_err = xpu_format_string("TTF_OpenFont error: %s", TTF_GetError());
 		return false;
 	}
 
@@ -48,7 +48,7 @@ bool ICXPlayerVideoRenderer::adjust(int width, int height, bool flag)
 {
     if (width < 1 || height < 1)
     {
-        xpu_format_string(_err, "Input size w * h(%d * %d) is invalid", width, height);
+		_err = xpu_format_string("Input size w * h(%d * %d) is invalid", width, height);
         return false;
     }
 

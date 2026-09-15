@@ -23,39 +23,41 @@ int64_t ctv_time_default_base()
     return x.count() - y.count();
 }
 
-std::string xpu_format_string(std::string & msg, const char * fmt, ...)
+std::string xpu_format_string(const char * fmt, ...)
 {
-    char * cache = nullptr;
-    char buff[XPLAYER_BUFF_MAX_LEN] = { 0 };
-
-    int bytes = 0;
+    std::string str;
     va_list vl;
 
     va_start(vl, fmt);
-    bytes = vsnprintf(buff, XPLAYER_BUFF_MAX_LEN, fmt, vl);
+    str = xpu_format_string(fmt, vl);
     va_end(vl);
 
-    if (bytes < XPLAYER_BUFF_MAX_LEN)
+    return str;
+}
+
+std::string xpu_format_string(const char * fmt, va_list vl)
+{
+    std::string str;
+    char buff[XPLAYER_BUFF_MAX_LEN] = { 0 };
+
+    va_list tmp;
+    va_copy(tmp, vl);
+    auto bytes = vsnprintf(buff, XPLAYER_BUFF_MAX_LEN, fmt, tmp);
+    va_end(tmp);
+
+    if (bytes < 0)
+        return str;
+
+    if (bytes >= XPLAYER_BUFF_MAX_LEN)
     {
-        msg.assign(buff, static_cast<size_t>(bytes));
-        return msg;
+        std::vector<char> cache(bytes + 1);
+        vsnprintf(cache.data(), cache.size(), fmt, vl);
+        str.assign(cache.data(), static_cast<size_t>(bytes));
     }
+    else
+        str.assign(buff, static_cast<size_t>(bytes));
 
-    cache = new(std::nothrow) char[static_cast<size_t>(bytes) + 1]{};
-    if (nullptr == cache)
-    {
-        msg.assign(buff, XPLAYER_BUFF_MAX_LEN);
-        return msg;
-    }
-
-    va_start(vl, fmt);
-    vsnprintf(cache, static_cast<size_t>(bytes), fmt, vl);
-    va_end(vl);
-
-    msg.assign(cache, static_cast<size_t>(bytes));
-    delete[] cache;
-
-    return msg;
+    return str;
 }
 
 bool xpu_file2str(const std::string & path, std::vector<char> & buff, std::string & err)
@@ -65,7 +67,7 @@ bool xpu_file2str(const std::string & path, std::vector<char> & buff, std::strin
     std::ifstream fd(path, std::ios::in | std::ios::binary);
     if (!fd.is_open())
     {
-        xpu_format_string(err, "%s", strerror(errno));
+        err = xpu_format_string("%s", strerror(errno));
         return false;
     }
 
@@ -85,12 +87,12 @@ bool xpu_file2str(const std::string & path, std::vector<char> & buff, std::strin
         {
             if (fd.eof())
             {
-                xpu_format_string(err, "File truncated: expect %zu bytes, actual %zu bytes", total_bytes, read_bytes);
+                err = xpu_format_string("File truncated: expect %zu bytes, actual %zu bytes", total_bytes, read_bytes);
                 return false;
             }
             else if (fd.fail())
             {
-                xpu_format_string(err, "I/O read error: %s", strerror(errno));
+                err = xpu_format_string("I/O read error: %s", strerror(errno));
                 return false;
             }
         }
@@ -200,7 +202,7 @@ std::string xpu_time2str(int64_t ms)
     auto sec = ms / 1000 % 3600 % 60;
     auto msec = ms % 1000;
 
-    xpu_format_string(str, "%02d:%02d:%02d.%03d", hour, minute, sec, msec);
+    str = xpu_format_string("%02d:%02d:%02d.%03d", hour, minute, sec, msec);
 
     return str;
 }

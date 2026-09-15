@@ -13,7 +13,7 @@ bool CXPlayerDemuxImpl::open(const std::string & url, const std::string & specs)
     CXPlayerParser pp;
     if (!pp.parse(specs, ':', '=', XPLAYER_PARSER_ALL))
     {
-        xpu_format_string(_err, "Parse '%s' failed", specs.c_str());
+        _err = xpu_format_string("Parse '%s' failed", specs.c_str());
         return false;
     }
 
@@ -77,13 +77,13 @@ AVStream * CXPlayerDemuxImpl::getStreamInfo(const int index)
 {
     if (nullptr == _ctx)
     {
-        xpu_format_string(_err, "not open yet");
+        _err = xpu_format_string("not open yet");
         return nullptr;
     }
 
     if (index < 0 || index >= static_cast<int>(_ctx->nb_streams))
     {
-        xpu_format_string(_err, "invalid stream index: %d", index);
+        _err = xpu_format_string("invalid stream index: %d", index);
         return nullptr;
     }
 
@@ -94,13 +94,13 @@ int CXPlayerDemuxImpl::seek(int stream_index, int64_t timestamp)
 {
     if (nullptr == _ctx)
     {
-        xpu_format_string(_err, "not open yet");
+        _err = xpu_format_string("not open yet");
         return -1;
     }
 
     if (stream_index < 0 || stream_index >= static_cast<int>(_ctx->nb_streams))
     {
-        xpu_format_string(_err, "invalid stream index: %d", stream_index);
+        _err = xpu_format_string("invalid stream index: %d", stream_index);
         return -1;
     }
 
@@ -111,7 +111,7 @@ int CXPlayerDemuxImpl::seek(int stream_index, int64_t timestamp)
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(_err, "%s", buff);
+        _err = xpu_format_string("%s", buff);
     }
 
     return ret;
@@ -121,7 +121,7 @@ bool CXPlayerDemuxImpl::readPacket(AVPacket & pkt, bool & over)
 {
     if (nullptr == _ctx)
     {
-        xpu_format_string(_err, "not open yet");
+        _err = xpu_format_string("not open yet");
         return false;
     }
 
@@ -136,7 +136,7 @@ bool CXPlayerDemuxImpl::readPacket(AVPacket & pkt, bool & over)
 
         char buff[AV_ERROR_MAX_STRING_SIZE] = { 0 };
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(_err, "%s", buff);
+        _err = xpu_format_string("%s", buff);
         return false;
     }
 

@@ -10,28 +10,28 @@ bool CXPlayerDecoderSoftware::create(const AVCodecParameters * codec_par)
 {
     if (nullptr == codec_par)
     {
-        xpu_format_string(_err, "Invalid params");
+        _err = xpu_format_string("Invalid params");
         return false;
     }
 
     auto * codec = avcodec_find_decoder(codec_par->codec_id);
     if (nullptr == codec)
     {
-        xpu_format_string(_err, "Find decoder by id '%d' failed", codec_par->codec_id);
+        _err = xpu_format_string("Find decoder by id '%d' failed", codec_par->codec_id);
         return false;
     }
 
     _ctx = avcodec_alloc_context3(codec);
     if (nullptr == _ctx)
     {
-        xpu_format_string(_err, "avcodec_alloc_context3 failed for decoder %d", codec_par->codec_id);
+        _err = xpu_format_string("avcodec_alloc_context3 failed for decoder %d", codec_par->codec_id);
         return false;
     }
 
     int ret = avcodec_parameters_to_context(_ctx, codec_par);
     if (ret < 0)
     {
-        xpu_format_string(_err, "Copy parameters to decoder '%d' failed", codec_par->codec_id);
+        _err = xpu_format_string("Copy parameters to decoder '%d' failed", codec_par->codec_id);
         avcodec_free_context(&_ctx);
         return false;
     }
@@ -39,7 +39,7 @@ bool CXPlayerDecoderSoftware::create(const AVCodecParameters * codec_par)
     ret = avcodec_open2(_ctx, codec, nullptr);
     if (0 != ret)
     {
-        xpu_format_string(_err, "Open decoder '%d' failed", codec_par->codec_id);
+        _err = xpu_format_string("Open decoder '%d' failed", codec_par->codec_id);
         avcodec_free_context(&_ctx);
         return false;
     }

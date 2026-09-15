@@ -52,7 +52,7 @@ bool CXPlayerRecord::load(const std::string & path)
         auto tmp = std::filesystem::u8path(dir_path.u8string());
         if (!std::filesystem::exists(tmp) && !std::filesystem::create_directory(tmp))
         {
-            xpu_format_string(_err, "Create directory '%s' failed", dir_path.c_str());
+            _err = xpu_format_string("Create directory '%s' failed", dir_path.c_str());
             return false;
         }
 
@@ -63,7 +63,7 @@ bool CXPlayerRecord::load(const std::string & path)
     std::ifstream ifs(path, std::ios::in | std::ios::binary);
     if (!ifs.is_open())
     {
-        xpu_format_string(_err, "Open %s failed", path.c_str());
+        _err = xpu_format_string("Open %s failed", path.c_str());
         return false;
     }
 
@@ -74,17 +74,17 @@ bool CXPlayerRecord::load(const std::string & path)
     }
     catch (const nlohmann::ordered_json::parse_error & e)
     {
-        xpu_format_string(_err, "JSON 格式错误: %s", e.what());
+        _err = xpu_format_string("JSON 格式错误: %s", e.what());
         return false;
     }
     catch (const nlohmann::ordered_json::type_error & e)
     {
-        xpu_format_string(_err, "JSON 类型错误: %s", e.what());
+        _err = xpu_format_string("JSON 类型错误: %s", e.what());
         return false;
     }
     catch (const nlohmann::ordered_json::out_of_range & e)
     {
-        xpu_format_string(_err, "JSON 字段缺失: %s", e.what());
+        _err = xpu_format_string("JSON 字段缺失: %s", e.what());
         return false;
     }
 
@@ -103,7 +103,7 @@ void CXPlayerRecord::unload()
     std::ofstream ofs(_path, std::ios::out | std::ios::binary);
     if (!ofs.is_open())
     {
-        xpu_format_string(_err, "Open file %s failed", _path.c_str());
+        _err = xpu_format_string("Open file %s failed", _path.c_str());
         return;
     }
 
@@ -111,7 +111,7 @@ void CXPlayerRecord::unload()
 
     if (!ofs.good())
     {
-        xpu_format_string(_err, "Write to file %s failed", _path.c_str());
+        _err = xpu_format_string("Write to file %s failed", _path.c_str());
         return;
     }
 
@@ -122,7 +122,7 @@ bool CXPlayerRecord::addRecord(const xplayer_record_info_t & ri)
 {
     if (_path.empty())
     {
-        xpu_format_string(_err, "No opened file");
+        _err = xpu_format_string("No opened file");
         return false;
     }
 
@@ -134,7 +134,7 @@ bool CXPlayerRecord::addRecord(const xplayer_record_info_t & ri)
     });
     if (_ctx.ris.end() != found)
     {
-        xpu_format_string(_err, "Repeated path %s", path.c_str());
+        _err = xpu_format_string("Repeated path %s", path.c_str());
         return false;
     }
 
@@ -147,7 +147,7 @@ bool CXPlayerRecord::delRecord(const xplayer_record_info_t & ri)
 {
     if (_path.empty())
     {
-        xpu_format_string(_err, "No opened file");
+        _err = xpu_format_string("No opened file");
         return false;
     }
 
@@ -159,7 +159,7 @@ bool CXPlayerRecord::delRecord(const xplayer_record_info_t & ri)
     });
     if (_ctx.ris.end() == found)
     {
-        xpu_format_string(_err, "Found record '%s' failed", path.c_str());
+        _err = xpu_format_string("Found record '%s' failed", path.c_str());
         return false;
     }
 
@@ -172,7 +172,7 @@ bool CXPlayerRecord::updateRecord(const xplayer_record_info_t & ri)
 {
     if (_path.empty())
     {
-        xpu_format_string(_err, "No opened file");
+        _err = xpu_format_string("No opened file");
         return false;
     }
 
@@ -184,7 +184,7 @@ bool CXPlayerRecord::updateRecord(const xplayer_record_info_t & ri)
     });
     if (_ctx.ris.end() == found)
     {
-        xpu_format_string(_err, "Found record '%s' failed", path.c_str());
+        _err = xpu_format_string("Found record '%s' failed", path.c_str());
         return false;
     }
 
@@ -198,7 +198,7 @@ bool CXPlayerRecord::getRecord(std::vector<xplayer_record_info_t> & ris)
 {
     if (_path.empty())
     {
-        xpu_format_string(_err, "No opened file");
+        _err = xpu_format_string("No opened file");
         return false;
     }
 
@@ -211,7 +211,7 @@ bool CXPlayerRecord::setMode(XPLAYER_RECORD_MODE mode)
 {
     if (mode <= XPLAYER_RECORD_NONE || mode >= XPLAYER_RECORD_MAX)
     {
-        xpu_format_string(_err, "Unsupported mode: %d", mode);
+        _err = xpu_format_string("Unsupported mode: %d", mode);
         return false;
     }
 

@@ -27,19 +27,19 @@ bool CXPlayerAudioResampler::create(const CXPlayerAudioInfo & src, const CXPlaye
 {
     if (src._fmt <= AV_SAMPLE_FMT_NONE || src._fmt >= AV_SAMPLE_FMT_NB)
     {
-        xpu_format_string(_err, "Invalid input format: %d!", src._fmt);
+        _err = xpu_format_string("Invalid input format: %d!", src._fmt);
         return false;
     }
 
     if (dst._fmt <= AV_SAMPLE_FMT_NONE || dst._fmt >= AV_SAMPLE_FMT_NB)
     {
-        xpu_format_string(_err, "Invalid output format: %d!", dst._fmt);
+        _err = xpu_format_string("Invalid output format: %d!", dst._fmt);
         return false;
     }
 
     if (dst._layout.nb_channels <= 0)
     {
-        xpu_format_string(_err, "Output channels %d is invalid.", dst._layout.nb_channels);
+        _err = xpu_format_string("Output channels %d is invalid.", dst._layout.nb_channels);
         return false;
     }
 
@@ -59,7 +59,7 @@ bool CXPlayerAudioResampler::create(const CXPlayerAudioInfo & src, const CXPlaye
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = { 0 };
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(_err, "swr_init failed, err:%s", buff);
+        _err = xpu_format_string("swr_init failed, err:%s", buff);
         return false;
     }
 
@@ -68,7 +68,7 @@ bool CXPlayerAudioResampler::create(const CXPlayerAudioInfo & src, const CXPlaye
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = { 0 };
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(_err, "swr_init failed, err:%s", buff);
+        _err = xpu_format_string("swr_init failed, err:%s", buff);
         swr_free(&_swr_ctx);
         _swr_ctx = nullptr;
         return false;
@@ -106,7 +106,7 @@ bool CXPlayerAudioResampler::resample(const AVFrame * in_frm, uint8_t ** out_dat
 {
     if (nullptr == in_frm)
     {
-        xpu_format_string(_err, "Input param is nullptr!");
+        _err = xpu_format_string("Input param is nullptr!");
         return false;
     }
 
@@ -129,7 +129,7 @@ bool CXPlayerAudioResampler::resample(const AVFrame * in_frm, uint8_t ** out_dat
 
     if (nullptr == _swr_ctx)
     {
-        xpu_format_string(_err, "rescaler is not open!");
+        _err = xpu_format_string("rescaler is not open!");
         return false;
     }
 
@@ -143,21 +143,21 @@ bool CXPlayerAudioResampler::resample(const AVFrame * in_frm, uint8_t ** out_dat
     out_samples_per_channel = swr_get_out_samples(_swr_ctx, in_samples_per_channel);
     if (!resizeCache(out_samples_per_channel))
     {
-        xpu_format_string(_err, "resizeCache failed.");
+        _err = xpu_format_string("resizeCache failed.");
         return false;
     }
 
     int ret = swr_convert(_swr_ctx, _out_data, out_samples_per_channel, (const uint8_t **)in_frm->data, _in_nb_samples);
     if (ret <= 0)
     {
-        xpu_format_string(_err, "swr_convert failed!");
+        _err = xpu_format_string("swr_convert failed!");
         return false;
     }
 
     int buf_size = av_samples_get_buffer_size(_out_size, out_channels, ret, _out._fmt, 0);
     if (buf_size < 0)
     {
-        xpu_format_string(_err, "Could not get sample buffer size!");
+        _err = xpu_format_string("Could not get sample buffer size!");
         return false;
     }
     *out_data = _out_data[0];
@@ -187,7 +187,7 @@ bool CXPlayerAudioResampler::resizeCache(const int nb_samples)
     int ret = av_samples_alloc(_out_data, _out_size, out_channels, nb_samples, _out._fmt, 1);
     if (ret < 0)
     {
-        xpu_format_string(_err, "av_samples_alloc failed.");
+        _err = xpu_format_string("av_samples_alloc failed.");
         return false;
     }
 

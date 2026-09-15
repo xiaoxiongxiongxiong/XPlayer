@@ -22,7 +22,7 @@ bool ICXPlayerDecoder::clear()
 {
     if (nullptr == _ctx)
     {
-        xpu_format_string(_err, "Decoder not open yet");
+        _err = xpu_format_string("Decoder not open yet");
         return false;
     }
 
@@ -35,7 +35,7 @@ bool ICXPlayerDecoder::send(const AVPacket * pkt)
 {
     if (nullptr == _ctx)
     {
-        xpu_format_string(_err, "Decoder not open yet");
+        _err = xpu_format_string("Decoder not open yet");
         return false;
     }
 
@@ -44,7 +44,7 @@ bool ICXPlayerDecoder::send(const AVPacket * pkt)
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(_err, "%s", buff);
+        _err = xpu_format_string("%s", buff);
         return false;
     }
 
@@ -55,7 +55,7 @@ bool ICXPlayerDecoder::recv(AVFrame & frm, bool & got, bool & over)
 {
     if (nullptr == _ctx)
     {
-        xpu_format_string(_err, "Decoder not open yet");
+        _err = xpu_format_string("Decoder not open yet");
         return false;
     }
 
@@ -74,7 +74,7 @@ bool ICXPlayerDecoder::recv(AVFrame & frm, bool & got, bool & over)
         }
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(_err, "%s", buff);
+        _err = xpu_format_string("%s", buff);
         return false;
     }
 

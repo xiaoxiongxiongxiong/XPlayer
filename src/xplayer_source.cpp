@@ -7,6 +7,7 @@ extern "C" {
 #include "libavutil/pixdesc.h"
 }
 
+#include "xplayer_log.h"
 #include "xplayer_utils.h"
 #include "xplayer_demuxer.h"
 #include "xplayer_audio_render_sdl.h"
@@ -50,13 +51,13 @@ bool CXPlayerSource::open(const std::string & url, const std::string & params)
     _ctx = std::make_unique<CXPlayerDemuxImpl>();
     if (nullptr == _ctx)
     {
-        xpu_format_string(_err, "no enough memory");
+        xplayer_log_error("No enough memory");
         return false;
     }
 
     if (!_ctx->open(url, params))
     {
-        xpu_format_string(_err, "%s", _ctx->err());
+        xplayer_log_warn("Open url '%s' failed", url.c_str());
         _ctx.reset();
         _ctx = nullptr;
         return false;
@@ -80,7 +81,7 @@ bool CXPlayerSource::open(const std::string & url, const std::string & params)
     }
     catch (const std::exception & e)
     {
-        xpu_format_string(_err, "%s", e.what());
+        xplayer_log_error("Error: %s in url %s", e.what(), url.c_str());
         close();
         return false;
     }
@@ -160,7 +161,7 @@ bool CXPlayerSource::play(const void * wnd, int width, int height, const std::st
 {
     if (nullptr == _ctx)
     {
-        xpu_format_string(_err, "Not opened yet");
+        xplayer_log_warn("Not opened yet");
         return false;
     }
 
@@ -177,7 +178,7 @@ bool CXPlayerSource::play(const void * wnd, int width, int height, const std::st
     {
         if (!si.second->prepare(formats))
         {
-            _err = si.second->err();
+            xplayer_log_warn("Stream '%d' prepare failed in url %s", si.first, _name.c_str());
             return false;
         }
     }
@@ -202,7 +203,7 @@ bool CXPlayerSource::pause(bool flag)
 {
     if (XPLAYER_STATE_PLAYING != _state.load() && XPLAYER_STATE_PAUSE != _state.load())
     {
-        xpu_format_string(_err, "Unsupported operation");
+        xplayer_log_warn("Unsupported operation");
         return false;
     }
 
@@ -215,7 +216,7 @@ bool CXPlayerSource::seek(const int64_t pos)
 {
     if (XPLAYER_STATE_PLAYING != _state.load())
     {
-        xpu_format_string(_err, "Not playing");
+        xplayer_log_warn("Not playing");
         return false;
     }
 
@@ -277,11 +278,6 @@ XPLAYER_STATE CXPlayerSource::state() const
     return _state.load();
 }
 
-const char * CXPlayerSource::err() const
-{
-    return _err.c_str();
-}
-
 bool CXPlayerSource::createStreams()
 {
     const auto cnt = _ctx->getStreamsCount();
@@ -298,14 +294,14 @@ bool CXPlayerSource::createStreams()
         auto si = std::make_shared<CXPlayerStream>(i);
         if (!si)
         {
-            xpu_format_string(_err, "no enough memory");
+            xplayer_log_warn("No enough memory");
             destroyStreams();
             return false;
         }
 
         if (!si->init(stream->codecpar, stream->time_base))
         {
-            xpu_format_string(_err, "%s", si->err());
+            xplayer_log_warn("Stream '%d' init failed in url %s", i, _name.c_str());
             destroyStreams();
             return false;
         }
@@ -345,7 +341,7 @@ bool CXPlayerSource::initAudioRenderer(const std::string & device)
     _audio_renderer = std::make_unique<CXPlayerAudioRender>();
     if (nullptr == _audio_renderer)
     {
-        xpu_format_string(_err, "Create CXPlayerAudioRender instance failed");
+        xplayer_log_error("Create CXPlayerAudioRender instance failed");
         return false;
     }
 
@@ -356,7 +352,7 @@ bool CXPlayerSource::initAudioRenderer(const std::string & device)
     auto * codecpar = avs ? avs->codecpar : nullptr;
     if (nullptr == codecpar)
     {
-        xpu_format_string(_err, "Get audio stream info failed");
+        xplayer_log_warn("Get audio stream info failed");
         _audio_renderer.reset();
         _audio_renderer = nullptr;
         return false;
@@ -364,7 +360,7 @@ bool CXPlayerSource::initAudioRenderer(const std::string & device)
 
     if (!_audio_renderer->create(codecpar->sample_rate, codecpar->channels, codecpar->frame_size, _volume.load(), device))
     {
-        _err = _audio_renderer->err();
+        xplayer_log_warn("Create audio renderer failed for url %s", _name.c_str());
         return false;
     }
 
@@ -389,7 +385,7 @@ bool CXPlayerSource::initVideoRenderer(const void * wnd, int width, int height)
     _video_renderer = CXPlayerVideoRendererFactory::create(_video_renderer_type.load(), wnd);
     if (nullptr == _video_renderer)
     {
-        xpu_format_string(_err, "Create CXPlayerVideoRenderSDL instance failed");
+        xplayer_log_error("Create CXPlayerVideoRenderSDL instance failed");
         return false;
     }
 
@@ -398,7 +394,7 @@ bool CXPlayerSource::initVideoRenderer(const void * wnd, int width, int height)
     _video_renderer->setFontColor(_font_color);
     if (!_video_renderer->create(wnd, width, height))
     {
-        _err = _video_renderer->err();
+        xplayer_log_warn("Create video renderer failed for url %s", _name.c_str());
         CXPlayerVideoRendererFactory::destroy(_video_renderer);
         return false;
     }
@@ -770,8 +766,7 @@ std::string CXPlayerSource::formatDetailString()
         return str;
     }
 
-    xpu_format_string(
-        str,
+    str = xpu_format_string(
         "%s\n"
         "%s / %s",
         _name.c_str(),
@@ -784,9 +779,7 @@ std::string CXPlayerSource::formatDetailString()
         const auto * stream = _ctx->getStreamInfo(_video_stream_index.load());
         const auto * codecpar = stream->codecpar;
 
-        std::string video_info;
-        xpu_format_string(
-            video_info,
+        std::string video_info = xpu_format_string(
             ", %" PRId64 " / %" PRId64 "\nVideo: %s, %d * %d, %s, %.2f ( %.2f )",
             _cur_frames.load(), stream->nb_frames,
             avcodec_get_name(codecpar->codec_id),
@@ -801,9 +794,7 @@ std::string CXPlayerSource::formatDetailString()
     {
         const auto * stream = _ctx->getStreamInfo(_audio_stream_index.load());
         const auto * codecpar = stream->codecpar;
-        std::string audio_info;
-        xpu_format_string(
-            audio_info,
+        std::string audio_info = xpu_format_string(
             "\nAudio: %s, %d Hz, %d channels, %s",
             avcodec_get_name(codecpar->codec_id),
             codecpar->sample_rate,

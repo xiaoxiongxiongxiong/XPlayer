@@ -10,7 +10,7 @@ int CXPlayerFilterBsf::create(AVCodecParameters * par)
 {
     if (nullptr == par)
     {
-        xpu_format_string(m_strError, "Input param is nullptr");
+        _err = xpu_format_string("Input param is nullptr");
         return -1;
     }
 
@@ -21,41 +21,41 @@ int CXPlayerFilterBsf::create(AVCodecParameters * par)
         bsf_name = "hevc_mp4toannexb";
     else
     {
-        xpu_format_string(m_strError, "Unsupported codec '%s'", avcodec_get_name(par->codec_id));
+        _err = xpu_format_string("Unsupported codec '%s'", avcodec_get_name(par->codec_id));
         return 0;
     }
 
     auto * filter = av_bsf_get_by_name(bsf_name);
     if (nullptr == filter)
     {
-        xpu_format_string(m_strError, "av_bsf_get_by_name '%s' failed", bsf_name);
+        _err = xpu_format_string("av_bsf_get_by_name '%s' failed", bsf_name);
         return -1;
     }
 
-    int ret = av_bsf_alloc(filter, &m_ptrCtx);
+    int ret = av_bsf_alloc(filter, &_ctx);
     if (0 != ret)
     {
         goto err;
     }
 
-    ret = avcodec_parameters_copy(m_ptrCtx->par_in, par);
+    ret = avcodec_parameters_copy(_ctx->par_in, par);
     if (ret < 0)
     {
-        av_bsf_free(&m_ptrCtx);
+        av_bsf_free(&_ctx);
         goto err;
     }
 
-    ret = av_bsf_init(m_ptrCtx);
+    ret = av_bsf_init(_ctx);
     if (ret < 0)
     {
-        av_bsf_free(&m_ptrCtx);
+        av_bsf_free(&_ctx);
         goto err;
     }
 
-    ret = avcodec_parameters_copy(par, m_ptrCtx->par_out);
+    ret = avcodec_parameters_copy(par, _ctx->par_out);
     if (ret < 0)
     {
-        av_bsf_free(&m_ptrCtx);
+        av_bsf_free(&_ctx);
         goto err;
     }
 
@@ -64,32 +64,32 @@ int CXPlayerFilterBsf::create(AVCodecParameters * par)
 err:
     char buff[AV_ERROR_MAX_STRING_SIZE] = { 0 };
     av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-    xpu_format_string(m_strError, "%s", buff);
+    _err = xpu_format_string("%s", buff);
     return -1;
 }
 
 void CXPlayerFilterBsf::destroy()
 {
-    if (nullptr != m_ptrCtx)
+    if (nullptr != _ctx)
     {
-        av_bsf_free(&m_ptrCtx);
+        av_bsf_free(&_ctx);
     }
 }
 
 bool CXPlayerFilterBsf::send(AVPacket & pkt)
 {
-    if (nullptr == m_ptrCtx)
+    if (nullptr == _ctx)
     {
-        xpu_format_string(m_strError, "Not initialized yet");
+        _err = xpu_format_string("Not initialized yet");
         return false;
     }
 
-    int ret = av_bsf_send_packet(m_ptrCtx, &pkt);
+    int ret = av_bsf_send_packet(_ctx, &pkt);
     if (0 != ret)
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = { 0 };
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(m_strError, "%s", buff);
+        _err = xpu_format_string("%s", buff);
         return false;
     }
 
@@ -100,13 +100,13 @@ bool CXPlayerFilterBsf::recv(AVPacket & pkt, bool & got)
 {
     got = false;
 
-    if (nullptr == m_ptrCtx)
+    if (nullptr == _ctx)
     {
-        xpu_format_string(m_strError, "Not initialized yet");
+        _err = xpu_format_string("Not initialized yet");
         return false;
     }
 
-    int ret = av_bsf_receive_packet(m_ptrCtx, &pkt);
+    int ret = av_bsf_receive_packet(_ctx, &pkt);
     if (0 != ret)
     {
         if (AVERROR(EAGAIN) == ret || AVERROR_EOF == ret)
@@ -114,7 +114,7 @@ bool CXPlayerFilterBsf::recv(AVPacket & pkt, bool & got)
 
         char buff[AV_ERROR_MAX_STRING_SIZE] = { 0 };
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(m_strError, "%s", buff);
+        _err = xpu_format_string("%s", buff);
         return false;
     }
 
@@ -125,5 +125,5 @@ bool CXPlayerFilterBsf::recv(AVPacket & pkt, bool & got)
 
 const char * CXPlayerFilterBsf::err() const
 {
-    return m_strError.c_str();
+    return _err.c_str();
 }

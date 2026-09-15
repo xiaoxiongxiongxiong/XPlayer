@@ -13,7 +13,7 @@ bool CXPlayerDecoderHardware::create(const AVCodecParameters * codec_par)
     auto type = av_hwdevice_find_type_by_name("d3d11va");
     if (AV_HWDEVICE_TYPE_NONE == type)
     {
-        xpu_format_string(_err, "av_hwdevice_find_type_by_name 'd3d11va' failed");
+        _err = xpu_format_string("av_hwdevice_find_type_by_name 'd3d11va' failed");
         return false;
     }
 
@@ -25,7 +25,7 @@ bool CXPlayerDecoderHardware::create(const AVCodecParameters * codec_par)
         const AVCodecHWConfig * config = avcodec_get_hw_config(codec, i);
         if (nullptr == config)
         {
-            xpu_format_string(_err, "avcodec_get_hw_config failed");
+            _err = xpu_format_string("avcodec_get_hw_config failed");
             return false;
         }
 
@@ -39,7 +39,7 @@ bool CXPlayerDecoderHardware::create(const AVCodecParameters * codec_par)
     _ctx = avcodec_alloc_context3(codec);
     if (nullptr == _ctx)
     {
-        xpu_format_string(_err, "avcodec_alloc_context3 failed");
+        _err = xpu_format_string("avcodec_alloc_context3 failed");
         return false;
     }
 
@@ -48,7 +48,7 @@ bool CXPlayerDecoderHardware::create(const AVCodecParameters * codec_par)
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(_err, "%s", buff);
+        _err = xpu_format_string("%s", buff);
         avcodec_free_context(&_ctx);
         return false;
     }
@@ -72,7 +72,7 @@ bool CXPlayerDecoderHardware::create(const AVCodecParameters * codec_par)
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(_err, "%s", buff);
+        _err = xpu_format_string("%s", buff);
         avcodec_free_context(&_ctx);
         return false;
     }
@@ -83,7 +83,7 @@ bool CXPlayerDecoderHardware::create(const AVCodecParameters * codec_par)
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(_err, "%s", buff);
+        _err = xpu_format_string("%s", buff);
         avcodec_free_context(&_ctx);
         return false;
     }
@@ -126,7 +126,7 @@ bool CXPlayerDecoderHardware::recv(AVFrame & frm, bool & got, bool & over)
         {
             char buff[AV_ERROR_MAX_STRING_SIZE] = {};
             av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-            xpu_format_string(_err, "%s", buff);
+            _err = xpu_format_string("%s", buff);
             got = false;
             av_frame_unref(&tmp);
             return false;
@@ -138,7 +138,7 @@ bool CXPlayerDecoderHardware::recv(AVFrame & frm, bool & got, bool & over)
         {
             char buff[AV_ERROR_MAX_STRING_SIZE] = {};
             av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-            xpu_format_string(_err, "%s", buff);
+            _err = xpu_format_string("%s", buff);
             got = false;
             return false;
         }

@@ -37,20 +37,20 @@ bool CXPlayerVideoRenderSDL::create(const void * wnd, int width, int height)
 {
     if (nullptr == wnd || width <= 0 || height <= 0)
     {
-        xpu_format_string(_err, "Input param is invalid");
+        _err = xpu_format_string("Input param is invalid");
         return false;
     }
 
     if (nullptr != _wnd)
     {
-        xpu_format_string(_err, "Already initialized SDL2 renderer");
+        _err = xpu_format_string("Already initialized SDL2 renderer");
         return false;
     }
 
     _wnd = SDL_CreateWindowFrom(getHandle(wnd));
     if (nullptr == _wnd)
     {
-        xpu_format_string(_err, "SDL_CreateWindowFrom failed: %s", SDL_GetError());
+        _err = xpu_format_string("SDL_CreateWindowFrom failed: %s", SDL_GetError());
         return false;
     }
 
@@ -107,13 +107,13 @@ bool CXPlayerVideoRenderSDL::renderer(int width, int height, XPLAYER_PIXEL_FORMA
 {
     if (nullptr == _wnd)
     {
-        xpu_format_string(_err, "SDL2 renderer not create yet");
+        _err = xpu_format_string("SDL2 renderer not create yet");
         return false;
     }
 
     if (nullptr == data[0] || linesize[0] <= 0)
     {
-        xpu_format_string(_err, "Input param is invalid!");
+        _err = xpu_format_string("Input param is invalid!");
         return false;
     }
 
@@ -134,14 +134,14 @@ bool CXPlayerVideoRenderSDL::renderer(int width, int height, XPLAYER_PIXEL_FORMA
     }
     if (0 != ret)
     {
-        xpu_format_string(_err, "SDL_UpdateYUVTexture failed: %s", SDL_GetError());
+        _err = xpu_format_string("SDL_UpdateYUVTexture failed: %s", SDL_GetError());
         return false;
     }
 
     ret = SDL_RenderClear(_renderer);
     if (0 != ret)
     {
-        xpu_format_string(_err, "SDL_RenderClear failed: %s", SDL_GetError());
+        _err = xpu_format_string("SDL_RenderClear failed: %s", SDL_GetError());
         return false;
     }
 
@@ -150,7 +150,7 @@ bool CXPlayerVideoRenderSDL::renderer(int width, int height, XPLAYER_PIXEL_FORMA
     ret = SDL_RenderCopy(_renderer, _texture, &img_rect, &wnd_rect);
     if (0 != ret)
     {
-        xpu_format_string(_err, "SDL_RenderCopy failed: %s", SDL_GetError());
+        _err = xpu_format_string("SDL_RenderCopy failed: %s", SDL_GetError());
         return false;
     }
 
@@ -209,14 +209,14 @@ bool CXPlayerVideoRenderSDL::rendererText(const std::string & str)
         SDL_Surface * surface = TTF_RenderUTF8_Blended(_font_ctx, val.c_str(), font_color);
         if (nullptr == surface)
         {
-            xpu_format_string(_err, "TTF_RenderUTF8_Blended error: %s", TTF_GetError());
+            _err = xpu_format_string("TTF_RenderUTF8_Blended error: %s", TTF_GetError());
             return false;
         }
 
         SDL_Texture * text = SDL_CreateTextureFromSurface(_renderer, surface);
         if (nullptr == text)
         {
-            xpu_format_string(_err, "SDL_CreateTextureFromSurface error: %s", SDL_GetError());
+            _err = xpu_format_string("SDL_CreateTextureFromSurface error: %s", SDL_GetError());
             SDL_FreeSurface(surface);
             return false;
         }
@@ -225,7 +225,7 @@ bool CXPlayerVideoRenderSDL::rendererText(const std::string & str)
         SDL_Rect text_rect = { 10, y, surface->w, surface->h };
         if (0 != SDL_RenderCopy(_renderer, text, nullptr, &text_rect))
         {
-            xpu_format_string(_err, "SDL_RenderCopy failed: %s", SDL_GetError());
+            _err = xpu_format_string("SDL_RenderCopy failed: %s", SDL_GetError());
             succ = false;
         }
 
@@ -260,21 +260,21 @@ bool CXPlayerVideoRenderSDL::reopenRenderer(int width, int height, XPLAYER_PIXEL
     _renderer = SDL_CreateRenderer(_wnd, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (nullptr == _renderer)
     {
-        xpu_format_string(_err, "SDL_CreateRenderer failed: %s", SDL_GetError());
+        _err = xpu_format_string("SDL_CreateRenderer failed: %s", SDL_GetError());
         return false;
     }
 
     auto tmp = getPixelFormat(format);
     if (-1 == tmp)
     {
-        xpu_format_string(_err, "Unsupported pixel format: %d", format);
+        _err = xpu_format_string("Unsupported pixel format: %d", format);
         return false;
     }
 
     _texture = SDL_CreateTexture(_renderer, static_cast<SDL_PixelFormatEnum>(tmp), SDL_TEXTUREACCESS_STREAMING, width, height);
     if (nullptr == _texture)
     {
-        xpu_format_string(_err, "SDL_CreateTexture failed: %s", SDL_GetError());
+        _err = xpu_format_string("SDL_CreateTexture failed: %s", SDL_GetError());
         return false;
     }
 

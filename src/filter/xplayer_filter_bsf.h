@@ -30,10 +30,10 @@ public:
 
 private:
 	// 上下文
-	AVBSFContext * m_ptrCtx = nullptr;
+	AVBSFContext * _ctx = nullptr;
 
 	// 错误信息
-	std::string m_strError;
+	std::string _err;
 };
 
 #endif

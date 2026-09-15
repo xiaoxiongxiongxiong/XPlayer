@@ -7,7 +7,8 @@
 #include "xplayer_definitions.h"
 
 // 格式化字符串
-std::string xpu_format_string(std::string & msg, const char * fmt, ...);
+std::string xpu_format_string(const char * fmt, ...);
+std::string xpu_format_string(const char * fmt, va_list vl);
 
 // 文件转字符串
 bool xpu_file2str(const std::string & path, std::vector<char> & buff, std::string & err);

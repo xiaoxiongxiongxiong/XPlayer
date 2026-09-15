@@ -26,19 +26,19 @@ bool CXPlayerVideoRescaler::create(const CXPlayerVideoInfo & src, const CXPlayer
 {
     if (_rescaler)
     {
-        xpu_format_string(_err, "Already opened rescaler");
+        _err = xpu_format_string("Already opened rescaler");
         return false;
     }
 
     // 判断像素格式是否支持
     if (!sws_isSupportedInput(src._fmt))
     {
-        xpu_format_string(_err, "Input pixel:%d format is not supported", src._fmt);
+        _err = xpu_format_string("Input pixel:%d format is not supported", src._fmt);
         return false;
     }
     if (!sws_isSupportedOutput(dst._fmt))
     {
-        xpu_format_string(_err, "Output pixel:%d format is not supported.", dst._fmt);
+        _err = xpu_format_string("Output pixel:%d format is not supported.", dst._fmt);
         return false;
     }
 
@@ -47,7 +47,7 @@ bool CXPlayerVideoRescaler::create(const CXPlayerVideoInfo & src, const CXPlayer
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = { 0 };
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xpu_format_string(_err, "av_image_alloc failed, err:%s", buff);
+        _err = xpu_format_string("av_image_alloc failed, err:%s", buff);
         return false;
     }
 
@@ -66,7 +66,7 @@ bool CXPlayerVideoRescaler::create(const CXPlayerVideoInfo & src, const CXPlayer
                                0, nullptr, nullptr, nullptr);
     if (nullptr == _rescaler)
     {
-        xpu_format_string(_err, "sws_alloc_context failed!");
+        _err = xpu_format_string("sws_alloc_context failed!");
         av_freep(&_out_data[0]);
         memset(_out_data, 0, sizeof(_out_data));
         memset(_out_linesize, 0, sizeof(_out_linesize));
@@ -118,7 +118,7 @@ bool CXPlayerVideoRescaler::updateParameters(const CXPlayerVideoInfo & dst, cons
         {
             char buff[AV_ERROR_MAX_STRING_SIZE] = { 0 };
             av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-            xpu_format_string(_err, "av_image_alloc failed, err:%s", buff);
+            _err = xpu_format_string("av_image_alloc failed, err:%s", buff);
             return false;
         }
     }
@@ -144,7 +144,7 @@ bool CXPlayerVideoRescaler::updateParameters(const CXPlayerVideoInfo & dst, cons
                                      0, nullptr, nullptr, nullptr);
     if (nullptr == _rescaler)
     {
-        xpu_format_string(_err, "Cannot initialize the conversion context");
+        _err = xpu_format_string("Cannot initialize the conversion context");
         return false;
     }
 
@@ -157,13 +157,13 @@ bool CXPlayerVideoRescaler::rescale(const AVFrame * in_frm, uint8_t ** data, int
 {
     if (nullptr == in_frm || nullptr == in_frm->data[0] || 0 >= in_frm->linesize[0])
     {
-        xpu_format_string(_err, "Input param is invalid");
+        _err = xpu_format_string("Input param is invalid");
         return false;
     }
 
     if (nullptr == data || nullptr == linesize)
     {
-        xpu_format_string(_err, "Output param is invalid");
+        _err = xpu_format_string("Output param is invalid");
         return false;
     }
 
@@ -172,7 +172,7 @@ bool CXPlayerVideoRescaler::rescale(const AVFrame * in_frm, uint8_t ** data, int
         CXPlayerVideoInfo pvi(static_cast<AVPixelFormat>(in_frm->format), in_frm->width, in_frm->height);
         if (!updateParameters(pvi))
         {
-            xpu_format_string(_err, "Input changed");
+            _err = xpu_format_string("Input changed");
             return false;
         }
     }
@@ -190,14 +190,14 @@ bool CXPlayerVideoRescaler::rescale(const AVFrame * in_frm, uint8_t ** data, int
 
     if (nullptr == _rescaler)
     {
-        xpu_format_string(_err, "rescaler is not open!");
+        _err = xpu_format_string("rescaler is not open!");
         return false;
     }
 
     int ret = sws_scale(_rescaler, in_frm->data, in_frm->linesize, 0, _src._height, _out_data, _out_linesize);
     if (ret <= 0)
     {
-        xpu_format_string(_err, "sws_scale failed!");
+        _err = xpu_format_string("sws_scale failed!");
         return false;
     }
 
@@ -219,7 +219,7 @@ void CXPlayerVideoRescaler::copyFrame(AVFrame * dst_frm, const AVFrame * src_frm
 {
     if (nullptr == src_frm || nullptr == dst_frm)
     {
-        xpu_format_string(_err, "Input param is nullptr!");
+        _err = xpu_format_string("Input param is nullptr!");
         return;
     }
 
