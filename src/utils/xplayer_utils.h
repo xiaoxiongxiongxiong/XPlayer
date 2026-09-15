@@ -13,10 +13,10 @@ std::string xpu_format_string(std::string & msg, const char * fmt, ...);
 bool xpu_file2str(const std::string & path, std::vector<char> & buff, std::string & err);
 
 // s16转为float
-void s162flt(const uint8_t * data, int len, float * flt);
+void xpu_s162flt(const uint8_t * data, int len, float * flt);
 
 // float转为s16
-void flt2s16(const float * flt, int len, uint8_t * data);
+void xpu_flt2s16(const float * flt, int len, uint8_t * data);
 
 // 时间转字符串
 std::string xpu_time2str(int64_t ms);

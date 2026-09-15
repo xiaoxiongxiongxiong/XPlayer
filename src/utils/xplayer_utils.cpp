@@ -5,6 +5,7 @@
 #include <chrono>
 #include <fstream>
 #include <inttypes.h>
+#include <immintrin.h>
 
 extern "C" {
 #include "libavutil/pixfmt.h"
@@ -100,18 +101,12 @@ bool xpu_file2str(const std::string & path, std::vector<char> & buff, std::strin
     return true;
 }
 
-void s162flt(const uint8_t * data, int len, float * flt)
+static void s162flt_normal(const uint8_t * data, int len, float * flt)
 {
     auto samples = len / sizeof(int16_t);
     for (int i = 0; i < samples; i++)
     {
-        // 获取低字节和高字节
-        auto low = data[i * 2];
-        auto high = data[i * 2 + 1];
-
-        // 组合成 int16_t (小端序: low + (high << 8))
-        // 注意：这里强转为 int16_t 会自动处理符号位 (负数)
-        int16_t tmp = static_cast<int16_t>(low | (high << 8));
+        int16_t tmp = static_cast<int16_t>(data[i * 2] | (data[i * 2 + 1] << 8));
 
         // 归一化到 [-1.0, 1.0]
         // 除以 32768.0f 而不是 32767.0f 是为了防止最大值溢出到 >1.0
@@ -119,7 +114,7 @@ void s162flt(const uint8_t * data, int len, float * flt)
     }
 }
 
-void flt2s16(const float * flt, int len, uint8_t * data)
+static void flt2s16_normal(const float * flt, int len, uint8_t * data)
 {
     for (int i = 0; i < len; ++i)
     {
@@ -135,6 +130,64 @@ void flt2s16(const float * flt, int len, uint8_t * data)
         // 拆分为小端序字节
         data[i * 2] = static_cast<uint8_t>(sample & 0xFF);       // 低字节
         data[i * 2 + 1] = static_cast<uint8_t>((sample >> 8) & 0xFF); // 高字节
+    }
+}
+
+void xpu_s162flt(const uint8_t * data, int len, float * flt)
+{
+    int samples = len / sizeof(int16_t);
+    const float scale = 1.0f / 32768.0f;
+    __m256 v_scale = _mm256_set1_ps(scale);
+    int i = 0;
+
+    for (; i + 8 <= samples; i += 8)
+    {
+        __m128i v_s16 = _mm_loadu_si128(reinterpret_cast<const __m128i *>(data + i * 2));
+        __m256i v_s32 = _mm256_cvtepi16_epi32(v_s16);
+        __m256 v_flt = _mm256_cvtepi32_ps(v_s32);
+        v_flt = _mm256_mul_ps(v_flt, v_scale);
+        _mm256_store_ps(flt + i, v_flt);
+    }
+
+    if (i < samples)
+    {
+        const auto bytes = static_cast<int>(i * sizeof(int16_t));
+        s162flt_normal(data + bytes, len - bytes, flt + i);
+    }
+}
+
+void xpu_flt2s16(const float * flt, int len, uint8_t * data)
+{
+    int i = 0;
+    __m256 v_max = _mm256_set1_ps(1.0f);
+    __m256 v_min = _mm256_set1_ps(-1.0f);
+    __m256 v_scale = _mm256_set1_ps(32767.0f);
+    __m256i v_zero = _mm256_setzero_si256();
+    const __m256i v_perm_mask = _mm256_set_epi32(0, 0, 2, 0, 0, 0, 0, 0);
+
+    for (; i + 8 <= len; i += 8)
+    {
+        __m256 v_flt = _mm256_loadu_ps(flt + i);
+        v_flt = _mm256_min_ps(v_flt, v_max);
+        v_flt = _mm256_max_ps(v_flt, v_min);
+
+        v_flt = _mm256_mul_ps(v_flt, v_scale);
+
+        // 核心：cvtps_epi32 执行的是 Round to Nearest Even
+        __m256i v_s32 = _mm256_cvtps_epi32(v_flt);
+
+        // packs_epi32 执行的是饱和处理 (Saturate)
+        __m256i v_s16_256 = _mm256_packs_epi32(v_s32, v_zero);
+        v_s16_256 = _mm256_permute4x64_epi64(v_s16_256, _MM_SHUFFLE(0, 0, 2, 0));
+
+        __m128i v_s16 = _mm256_castsi256_si128(v_s16_256);
+        _mm_storeu_si128(reinterpret_cast<__m128i *>(data + i * 2), v_s16);
+    }
+
+    if (i < len)
+    {
+        const auto bytes = static_cast<int>(i * sizeof(int16_t));
+        flt2s16_normal(flt + i, len - i, data + bytes);
     }
 }
 

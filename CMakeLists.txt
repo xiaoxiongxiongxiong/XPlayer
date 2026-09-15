@@ -49,6 +49,8 @@ set_target_properties(${PROJECT_NAME}
         WIN32_EXECUTABLE TRUE
 )
 
+target_compile_options(${PROJECT_NAME} PRIVATE /arch:AVX2)
+
 target_include_directories(${PROJECT_NAME}
     PRIVATE
     dep/include
