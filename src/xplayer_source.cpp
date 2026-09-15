@@ -454,7 +454,6 @@ void CXPlayerSource::readPacketsThr()
         AVPacket pkt = {};
         if (!_ctx->readPacket(pkt, over))
         {
-            xpu_format_string(_err, "%s", _ctx->err());
             _state.store(XPLAYER_STATE_ERROR);
             break;
         }
@@ -493,7 +492,6 @@ void CXPlayerSource::audioPlayThr()
     _audio_cond.wait(lck);
     int stream_index = _audio_stream_index.load();
     bool mute_flag = false;
-    std::vector<uint8_t> buff(8192);
 
     while (_is_running.load())
     {

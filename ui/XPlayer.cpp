@@ -20,6 +20,7 @@
 #include "FontWidget.h"
 #include "CacheWidget.h"
 
+#include "utils/xplayer_log.h"
 #include "utils/xplayer_utils.h"
 #include "config/xplayer_config.h"
 #include "renderer/xplayer_audio_render_sdl.h"
