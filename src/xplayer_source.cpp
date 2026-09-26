@@ -14,6 +14,35 @@ extern "C" {
 #include "xplayer_video_renderer.h"
 #include "xplayer_stream.h"
 
+// FFmpeg log回调函数
+static void av_log_cb(void * ptr, const int level, const char * fmt, va_list vl)
+{
+    if (level > av_log_get_level())
+        return;
+
+    XPLAYER_LOG_LEVEL lvl = XPLAYER_LOG_LEVEL::XPLAYER_LOG_INFO;
+    switch (level)
+    {
+    case AV_LOG_DEBUG:
+        lvl = XPLAYER_LOG_LEVEL::XPLAYER_LOG_DEBUG;
+        break;
+    case AV_LOG_WARNING:
+        lvl = XPLAYER_LOG_LEVEL::XPLAYER_LOG_WARN;
+        break;
+    case AV_LOG_ERROR:
+    case AV_LOG_FATAL:
+        lvl = XPLAYER_LOG_LEVEL::XPLAYER_LOG_ERROR;
+        break;
+    case AV_LOG_PANIC:
+        lvl = XPLAYER_LOG_LEVEL::XPLAYER_LOG_FATAL;
+        break;
+    default:
+        break;
+    }
+
+    CXPlayerLog::uniqueInstance().write(lvl, __FILE__, __LINE__, __FUNCTION__, fmt, vl);
+}
+
 CXPlayerSource::CXPlayerSource() = default;
 CXPlayerSource::~CXPlayerSource() = default;
 
@@ -48,6 +77,8 @@ void CXPlayerSource::setFontColor(const xplayer_color_t & color)
 
 bool CXPlayerSource::open(const std::string & url, const std::string & params)
 {
+    av_log_set_callback(av_log_cb);
+
     _ctx = std::make_unique<CXPlayerDemuxImpl>();
     if (nullptr == _ctx)
     {
@@ -359,7 +390,7 @@ bool CXPlayerSource::initAudioRenderer(const std::string & device)
         return false;
     }
 
-    if (!_audio_renderer->create(codecpar->sample_rate, codecpar->channels, codecpar->frame_size, _volume.load(), device))
+    if (!_audio_renderer->create(codecpar->sample_rate, codecpar->ch_layout.nb_channels, codecpar->frame_size, _volume.load(), device))
     {
         xplayer_log_warn("Create audio renderer failed for url %s", _name.c_str());
         return false;
@@ -735,8 +766,6 @@ std::string CXPlayerSource::formatDetailString()
     if (_cur_frames.load() < 0 && -1 != _video_stream_index.load())
     {
         const auto * stream = _ctx->getStreamInfo(_video_stream_index.load());
-        const auto * codecpar = stream->codecpar;
-
         auto duration_ms = static_cast<double>(stream->duration) * av_q2d(stream->time_base) * 1000.0;
         auto tmp = static_cast<double>(_dst_pos_ms.load()) / duration_ms * static_cast<double>(stream->nb_frames);
         _cur_frames.store(static_cast<int64_t>(std::round(tmp)));
@@ -782,7 +811,7 @@ std::string CXPlayerSource::formatDetailString()
             "\nAudio: %s, %d Hz, %d channels, %s",
             avcodec_get_name(codecpar->codec_id),
             codecpar->sample_rate,
-            codecpar->channels,
+            codecpar->ch_layout.nb_channels,
             av_get_sample_fmt_name(static_cast<AVSampleFormat>(codecpar->format))
         );
         str.append(audio_info);
