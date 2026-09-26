@@ -2,21 +2,22 @@
 #define __XPLAYER_DEMUXER_H__
 
 #include <cstdint>
-#include <cstdbool>
 #include <string>
+#include <map>
+#include <memory>
 
-typedef struct AVFormatContext AVFormatContext;
+typedef struct AVDictionary AVDictionary;
 typedef struct AVStream AVStream;
 typedef struct AVPacket AVPacket;
 
 class CXPlayerDemuxImpl
 {
 public:
-    CXPlayerDemuxImpl() = default;
-    ~CXPlayerDemuxImpl() = default;
+    CXPlayerDemuxImpl();
+    ~CXPlayerDemuxImpl();
 
     // 打开
-    bool open(const std::string & url, const std::string & specs);
+    bool open(const std::string & url, const std::string & specs, int timeout = 10000);
     // 关闭
     void close();
 
@@ -24,10 +25,10 @@ public:
     int64_t duration() const;
 
     // 获取流个数
-    int getStreamsCount();
+    int getStreamsCount() const;
 
     // 获取流信息
-    AVStream * getStreamInfo(int index);
+    AVStream * getStreamInfo(int index) const;
 
     // 定位
     int seek(int stream_index, int64_t timestamp);
@@ -35,18 +36,28 @@ public:
     // 读包
     bool readPacket(AVPacket & pkt, bool & over);
 
-    // 获取错误信息
-    const char * err() const;
+private:
+    // 构造AVDictionary
+    AVDictionary * setupOpt(const std::map<std::string, std::string> & kvs);
+
+    // 过滤选项
+    bool filterCodecOpts(const AVDictionary * dict, int stream_index, AVDictionary *& opt);
+
+    // 处理字典
+    bool setupOpts(const std::map<std::string, std::string> & kvs, AVDictionary **& opts);
 
 private:
     // 源时长
     int64_t _duration_ms = 0;
 
-    // 源上下文
-    AVFormatContext * _ctx = nullptr;
+    struct xplayer_format_context_t;
+    std::unique_ptr<xplayer_format_context_t> _ctx;
 
-    // 错误信息
-    std::string _err;
+    // 超时
+    int64_t _timeout_ms = 10000;
+
+    // 源流地址
+    std::string _url;
 };
 
 #endif
