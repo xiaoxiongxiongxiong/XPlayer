@@ -4,6 +4,7 @@ extern "C" {
 #include "libavcodec/avcodec.h"
 }
 
+#include "xplayer_log.h"
 #include "xplayer_utils.h"
 #include "xplayer_config.h"
 #include "xplayer_filter_bsf.h"
@@ -27,7 +28,7 @@ bool CXPlayerStream::init(const AVCodecParameters * codecpar, const AVRational &
 {
     if (nullptr == codecpar)
     {
-        _err = xpu_format_string("Invalid params");
+        xplayer_log_warn("Invalid params");
         return false;
     }
 
@@ -46,14 +47,14 @@ bool CXPlayerStream::init(const AVCodecParameters * codecpar, const AVRational &
     }
     else
     {
-        _err = xpu_format_string("Unsupported codec type: %d", codecpar->codec_type);
+        xplayer_log_warn("Unsupported codec type: %d", codecpar->codec_type);
         return false;
     }
 
     _codecpar = avcodec_parameters_alloc();
     if (nullptr == _codecpar)
     {
-        _err = xpu_format_string("avcodec_parameters_alloc failed");
+        xplayer_log_warn("avcodec_parameters_alloc failed");
         return false;
     }
 
@@ -62,7 +63,7 @@ bool CXPlayerStream::init(const AVCodecParameters * codecpar, const AVRational &
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = { 0 };
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        _err = xpu_format_string("%s", buff);
+        xplayer_log_warn("%s", buff);
         avcodec_parameters_free(&_codecpar);
         return false;
     }
@@ -108,13 +109,13 @@ bool CXPlayerStream::send(AVPacket & pkt, int64_t ver, const bool & over)
 
     if (_index != pkt.stream_index)
     {
-        _err = xpu_format_string("Stream index mismatch");
+        xplayer_log_warn("Stream index mismatch");
         return false;
     }
 
     if (AV_NOPTS_VALUE != pkt.dts && AV_NOPTS_VALUE != _pkt_dts && pkt.dts < _pkt_dts)
     {
-        _err = xpu_format_string("Recv non-increasing timecode");
+        xplayer_log_warn("Recv non-increasing timecode");
         return false;
     }
 
@@ -135,7 +136,7 @@ bool CXPlayerStream::send(AVPacket & pkt, int64_t ver, const bool & over)
     av_packet_unref(&pkt);
     if (!succ)
     {
-        _err = _bsf->err();
+        xplayer_log_warn("%s", _bsf->err());
         return false;
     }
 
@@ -145,7 +146,7 @@ bool CXPlayerStream::send(AVPacket & pkt, int64_t ver, const bool & over)
         AVPacket tmp = {};
         if (!_bsf->recv(tmp, got))
         {
-            _err = _bsf->err();
+            xplayer_log_warn("%s", _bsf->err());
             break;
         }
         if (got)
@@ -198,8 +199,8 @@ bool CXPlayerStream::prepare(const std::vector<XPLAYER_PIXEL_FORMAT_TYPE> & form
 {
     _formats = formats;
 
-    if (!createFilter())
-        return false;
+    //if (!createFilter())
+    //    return false;
 
     if (!createDecoder())
         return false;
@@ -211,7 +212,7 @@ bool CXPlayerStream::prepare(const std::vector<XPLAYER_PIXEL_FORMAT_TYPE> & form
     }
     catch (const std::exception & e)
     {
-        _err = xpu_format_string("%s", e.what());
+        xplayer_log_error("%s", e.what());
         return false;
     }
 
@@ -236,24 +237,19 @@ XPLAYER_PIXEL_FORMAT_TYPE CXPlayerStream::getPixelFormat()
     return _pix_format.load();
 }
 
-const char * CXPlayerStream::err() const
-{
-    return _err.c_str();
-}
-
 bool CXPlayerStream::createFilter()
 {
     _bsf = std::make_unique<CXPlayerFilterBsf>();
     if (nullptr == _bsf)
     {
-        _err = xpu_format_string("Create filter failed");
+        xplayer_log_warn("Create filter failed");
         return false;
     }
 
     int ret = _bsf->create(_codecpar);
     if (1 != ret)
     {
-        _err = _bsf->err();
+        xplayer_log_warn("%s", _bsf->err());
         _bsf.reset();
         _bsf = nullptr;
         return 0 == ret;
@@ -283,7 +279,7 @@ bool CXPlayerStream::createDecoder()
     _decoder = CXPlayerDecoderFactory::create(XPLAYER_DECODER_SOFTWARE, _codecpar);
     if (nullptr == _decoder)
     {
-        _err = xpu_format_string("Create software decoder failed");
+        xplayer_log_warn("Create software decoder failed");
         return false;
     }
 
@@ -306,14 +302,14 @@ bool CXPlayerStream::initRescaler(int format, int width, int height)
 
     if (_formats.empty())
     {
-        _err = xpu_format_string("Supported pixel format is empty");
+        xplayer_log_warn("Supported pixel format is empty");
         return false;
     }
 
     _rescaler = std::make_unique<CXPlayerVideoRescaler>();
     if (nullptr == _rescaler)
     {
-        _err = xpu_format_string("Create CXPlayerVideoRescaler instance failed");
+        xplayer_log_warn("Create CXPlayerVideoRescaler instance failed");
         return false;
     }
 
@@ -331,7 +327,7 @@ bool CXPlayerStream::initRescaler(int format, int width, int height)
     CXPlayerVideoInfo dst(pix_fmt, width, height);
     if (!_rescaler->create(src, dst))
     {
-        _err = _rescaler->err();
+        xplayer_log_warn("%s", _rescaler->err());
         _rescaler.reset();
         _rescaler = nullptr;
         return false;
@@ -354,7 +350,7 @@ bool CXPlayerStream::initResampler(const AVChannelLayout & layout, int format, i
 {
     if (nullptr == _codecpar)
     {
-        _err = xpu_format_string("Invalid params");
+        xplayer_log_warn("Invalid params");
         return false;
     }
 
@@ -364,7 +360,7 @@ bool CXPlayerStream::initResampler(const AVChannelLayout & layout, int format, i
     _resampler = std::make_unique<CXPlayerAudioResampler>();
     if (nullptr == _resampler)
     {
-        _err = xpu_format_string("Create CXPlayerAudioResampler instance failed");
+        xplayer_log_warn("Create CXPlayerAudioResampler instance failed");
         return false;
     }
 
@@ -374,7 +370,7 @@ bool CXPlayerStream::initResampler(const AVChannelLayout & layout, int format, i
     CXPlayerAudioInfo dst(dst_layout, AV_SAMPLE_FMT_S16, sample_rate);
     if (!_resampler->create(src, dst, _codecpar->frame_size))
     {
-        _err = _resampler->err();
+        xplayer_log_warn("%s", _resampler->err());
         _resampler.reset();
         _resampler = nullptr;
         return false;
@@ -403,13 +399,13 @@ bool CXPlayerStream::initAudioSpeex(int channels, int sample_rate, int frame_siz
     _speex = std::make_unique<CXPlayerAudioSpeex>();
     if (nullptr == _speex)
     {
-        _err = xpu_format_string("Create CXPlayerAudioSpeex instance failed");
+        xplayer_log_error("Create CXPlayerAudioSpeex instance failed");
         return false;
     }
 
     if (!_speex->create(channels, sample_rate, frame_size))
     {
-        _err = _speex->err();
+        xplayer_log_warn("%s", _speex->err());
         _speex.reset();
         _speex = nullptr;
         return false;
@@ -476,7 +472,7 @@ void CXPlayerStream::decodeThr()
 
         if (!succ)
         {
-            _err = _decoder->err();
+            xplayer_log_warn("%s", _decoder->err());
             _decode_error.store(true);
             break;
         }
@@ -498,7 +494,7 @@ void CXPlayerStream::decodeThr()
 
             if (!succ)
             {
-                _err = _decoder->err();
+                xplayer_log_warn("%s", _decoder->err());
                 _decode_error.store(true);
                 break;
             }
@@ -526,14 +522,14 @@ bool CXPlayerStream::processVideoFrame(const AVFrame & src)
     int linesize[AV_NUM_DATA_POINTERS]{};
     if (!_rescaler->rescale(&src, data, linesize))
     {
-        _err = _rescaler->err();
+        xplayer_log_warn("%s", _rescaler->err());
         return false;
     }
 
     AVFrame * frm = av_frame_alloc();
     if (nullptr == frm)
     {
-        _err = xpu_format_string("No enough memory");
+        xplayer_log_warn("No enough memory");
         return false;
     }
 
@@ -545,7 +541,7 @@ bool CXPlayerStream::processVideoFrame(const AVFrame & src)
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        _err = xpu_format_string("%s", buff);
+        xplayer_log_warn("%s", buff);
         av_frame_free(&frm);
         return false;
     }
@@ -555,7 +551,7 @@ bool CXPlayerStream::processVideoFrame(const AVFrame & src)
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        _err = xpu_format_string("%s", buff);
+        xplayer_log_warn("%s", buff);
         av_frame_free(&frm);
         return false;
     }
@@ -575,7 +571,7 @@ bool CXPlayerStream::processAudioFrame(const AVFrame & src)
     int len = 0;
     if (!_resampler->resample(&src, &data, &len))
     {
-        _err = _resampler->err();
+        xplayer_log_warn("%s", _resampler->err());
         return false;
     }
 
@@ -594,7 +590,7 @@ bool CXPlayerStream::processAudioFrame(const AVFrame & src)
 
     if (!_speex->send(data, len))
     {
-        _err = _speex->err();
+        xplayer_log_warn("%s", _speex->err());
         return false;
     }
 
@@ -626,7 +622,7 @@ AVFrame * CXPlayerStream::makeAudioFrame(const AVFrame & src, const uint8_t * da
     AVFrame * frm = av_frame_alloc();
     if (nullptr == frm)
     {
-        _err = xpu_format_string("No enough memory");
+        xplayer_log_warn("No enough memory");
         return false;
     }
 
@@ -641,7 +637,7 @@ AVFrame * CXPlayerStream::makeAudioFrame(const AVFrame & src, const uint8_t * da
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        _err = xpu_format_string("%s", buff);
+        xplayer_log_warn("%s", buff);
         av_frame_free(&frm);
         return false;
     }
@@ -651,7 +647,7 @@ AVFrame * CXPlayerStream::makeAudioFrame(const AVFrame & src, const uint8_t * da
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        _err = xpu_format_string("%s", buff);
+        xplayer_log_warn("%s", buff);
         av_frame_free(&frm);
         return false;
     }

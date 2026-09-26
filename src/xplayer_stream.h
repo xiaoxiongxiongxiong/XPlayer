@@ -60,9 +60,6 @@ public:
     // 获取最终的像素格式
     XPLAYER_PIXEL_FORMAT_TYPE getPixelFormat();
 
-    // 错误信息
-    const char * err() const;
-
 private:
     // 创建过滤器
     bool createFilter();
@@ -163,9 +160,6 @@ private:
     std::atomic_bool _running = { false };
     // 解码线程
     std::thread _thr;
-
-    // 错误信息
-    std::string _err;
 };
 
 #endif
