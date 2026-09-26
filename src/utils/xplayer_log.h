@@ -1,4 +1,4 @@
-#ifndef __XPLAYER_LOG_H__
+﻿#ifndef __XPLAYER_LOG_H__
 #define __XPLAYER_LOG_H__
 
 #include <string>
@@ -53,13 +53,12 @@ public:
 
     // 写入日志
     void write(XPLAYER_LOG_LEVEL level, const char * file, int line, const char * func, const char * fmt, ...);
+    void write(XPLAYER_LOG_LEVEL level, const char * file, int line, const char * func, const char * fmt, va_list vl);
 
     // 获取错误信息
     const char * err() const;
 
 private:
-    void doit(XPLAYER_LOG_LEVEL level, const char * file, int line, const char * func, const char * fmt, va_list vl);
-
     // 处理线程
     void processThr();
 

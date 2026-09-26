@@ -352,6 +352,8 @@ void XPlayer::onBtnClickedMaximize()
 void XPlayer::onBtnClickedClose()
 {
     cleanup();
+    CXPlayerLog::uniqueInstance().close();
+
     QApplication * app;
     app->quit();
 }

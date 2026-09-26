@@ -1,4 +1,4 @@
-#include "xplayer_log.h"
+﻿#include "xplayer_log.h"
 #include "xplayer_utils.h"
 
 #include <filesystem>
@@ -58,16 +58,11 @@ void CXPlayerLog::write(XPLAYER_LOG_LEVEL level, const char * file, int line, co
 
     va_list vl;
     va_start(vl, fmt);
-    doit(level, file, line, func, fmt, vl);
+    write(level, file, line, func, fmt, vl);
     va_end(vl);
 }
 
-const char * CXPlayerLog::err() const
-{
-    return _err.c_str();
-}
-
-void CXPlayerLog::doit(XPLAYER_LOG_LEVEL level, const char * file, int line, const char * func, const char * fmt, va_list vl)
+void CXPlayerLog::write(XPLAYER_LOG_LEVEL level, const char * file, int line, const char * func, const char * fmt, va_list vl)
 {
     xplayer_log_node_t node{};
 
@@ -84,6 +79,11 @@ void CXPlayerLog::doit(XPLAYER_LOG_LEVEL level, const char * file, int line, con
 
     _nodes.push(node);
     _cond.notify_one();
+}
+
+const char * CXPlayerLog::err() const
+{
+    return _err.c_str();
 }
 
 void CXPlayerLog::processThr()
