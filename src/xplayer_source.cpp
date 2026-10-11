@@ -251,6 +251,7 @@ bool CXPlayerSource::seek(const int64_t pos)
         return false;
     }
 
+    _cur_pos_ms.store(-1LL);
     _seek_over.store(false);
     _ver.store(xpu_time_ms());
     _dst_pos_ms.store(pos);
@@ -701,7 +702,7 @@ bool CXPlayerSource::relocate(int64_t & ver)
         stream_index = _audio_stream_index.load();
     }
 
-    if (0 != _ctx->seek(stream_index, _dst_pos_ms.load()))
+    if (!_ctx->seek(stream_index, _dst_pos_ms.load()))
     {
         xplayer_log_warn("Seek to %" PRId64 " ms failed in url %s", _dst_pos_ms.load(), _name.c_str());
         return false;

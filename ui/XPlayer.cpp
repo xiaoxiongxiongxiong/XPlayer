@@ -222,7 +222,7 @@ void XPlayer::timerEvent(QTimerEvent * event)
         }
 
         auto pos = static_cast<int>(m_ptrContext->progress());
-        if (pos > 0)
+        if (pos > 0 && !m_blSeek)
             ui.m_sldProgress->setValue(pos);
     }
 }
@@ -234,6 +234,8 @@ bool XPlayer::eventFilter(QObject * obj, QEvent * event)
         auto * ev = static_cast<QMouseEvent *>(event);
         if (Qt::LeftButton == ev->button())
         {
+            m_blSeek.store(QEvent::MouseButtonPress == event->type());
+
             // 获取点击位置
             QPoint pos = ev->pos();
 
@@ -244,9 +246,9 @@ bool XPlayer::eventFilter(QObject * obj, QEvent * event)
 
             int range = ui.m_sldProgress->maximum() - ui.m_sldProgress->minimum();
             int value = ui.m_sldProgress->minimum() + qRound(ratio * range);
-            ui.m_sldProgress->setValue(value);
             if (m_ptrContext)
                 m_ptrContext->seek(value);
+            ui.m_sldProgress->setValue(value);
             return true;
         }
     }
