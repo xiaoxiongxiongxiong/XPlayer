@@ -31,12 +31,17 @@ public:
     AVStream * getStreamInfo(int index) const;
 
     // 定位
-    int seek(int stream_index, int64_t timestamp);
+    bool seek(int stream_index, int64_t timestamp);
 
     // 读包
     bool readPacket(AVPacket & pkt, bool & over);
 
 private:
+    static int interruptCallback(void * opaque);
+
+    // 更新状态
+    void update(int state = -1);
+
     // 构造AVDictionary
     AVDictionary * setupOpt(const std::map<std::string, std::string> & kvs);
 
@@ -48,7 +53,7 @@ private:
 
 private:
     // 源时长
-    int64_t _duration_ms = 0;
+    int64_t _duration_ms = -1;
 
     struct xplayer_format_context_t;
     std::unique_ptr<xplayer_format_context_t> _ctx;

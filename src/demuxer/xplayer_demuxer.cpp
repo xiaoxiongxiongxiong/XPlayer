@@ -13,7 +13,7 @@ extern "C" {
 
 typedef enum XPLAYER_DEMUXER_STATE
 {
-    XPLAYER_DEMUXER_NONE = 1,
+    XPLAYER_DEMUXER_NONE = -1,
     XPLAYER_DEMUXER_OPEN,
     XPLAYER_DEMUXER_FIND,
     XPLAYER_DEMUXER_READ,
@@ -84,78 +84,57 @@ bool CXPlayerDemuxImpl::open(const std::string & url, const std::string & specs,
     }
 
     ctx->interrupt_callback.opaque = this;
-    ctx->interrupt_callback.callback = [](void * opaque)->int
-    {
-        auto * ctx = reinterpret_cast<CXPlayerDemuxImpl *>(opaque);
-        const auto ts = xpu_time_ms();
-        const auto state = ctx->_ctx->state.load();
-        if (ctx->_timeout_ms < 1 || XPLAYER_DEMUXER_NONE == state ||
-            (ctx->_timeout_ms > 0 && ts - ctx->_ctx->ts.load() < ctx->_timeout_ms))
-            return 0;
+    ctx->interrupt_callback.callback = &CXPlayerDemuxImpl::interruptCallback;
 
-        std::string label;
-        switch (state)
-        {
-        case XPLAYER_DEMUXER_OPEN:
-            label = "avformat_open_input";
-            break;
-        case XPLAYER_DEMUXER_FIND:
-            label = "avformat_find_stream_info";
-            break;
-        case XPLAYER_DEMUXER_READ:
-            label = "av_read_frame";
-            break;
-        default:
-            break;
-        }
-        xplayer_log_warn("Url '%s' %s timeout", ctx->_url.c_str(), label.c_str());
-
-        return AVERROR_EXIT;
-    };
-
-    _ctx->ts.store(xpu_time_ms());
-    _ctx->state.store(XPLAYER_DEMUXER_OPEN);
+    update(XPLAYER_DEMUXER_OPEN);
 
     int ret = avformat_open_input(&ctx, url.c_str(), nullptr, &dict);
     av_dict_free(&dict);
     if (0 != ret)
     {
         xplayer_log_error("Open '%s' failed, err: %s", url.c_str(), xplayer_error(ret).c_str());
+        update();
         return false;
     }
 
+    xplayer_log_info("Open '%s' successfully", url.c_str());
+
     AVFormatContextPtr ptr(ctx);
+    _ctx->ctx = std::move(ptr);
 
     // 原始流个数
-    int origin_streams = static_cast<int>(ptr->nb_streams);
+    int origin_streams = static_cast<int>(_ctx->ctx->nb_streams);
     AVDictionary ** opts = nullptr;
 
     if (!setupOpts(kvs, opts))
+    {
+        update();
         return false;
+    }
 
-    _ctx->ts.store(xpu_time_ms());
-    _ctx->state.store(XPLAYER_DEMUXER_FIND);
+    update(XPLAYER_DEMUXER_FIND);
 
-    ret = avformat_find_stream_info(ptr.get(), opts);
+    ret = avformat_find_stream_info(_ctx->ctx.get(), opts);
     if (opts)
     {
         for (int i = 0; i < origin_streams; i++)
             av_dict_free(&opts[i]);
         av_freep(&opts);
     }
+    update();
     if (ret < 0)
     {
         xplayer_log_warn("Find '%s' stream info failed, err: %s", url.c_str(), xplayer_error(ret).c_str());
         return false;
     }
 
-    av_dump_format(ptr.get(), 0, _url.c_str(), 0);
+    xplayer_log_info("Get '%s' stream info successfully", url.c_str());
+
+    av_dump_format(_ctx->ctx.get(), 0, _url.c_str(), 0);
 
     const auto timebase = av_make_q(1, AV_TIME_BASE);
-    _duration_ms = av_rescale_q(ptr->duration, timebase, { 1, 1000 });
-    _ctx->ts.store(0);
-    _ctx->state.store(XPLAYER_DEMUXER_NONE);
-    _ctx->ctx = std::move(ptr);
+    if (AV_NOPTS_VALUE != _ctx->ctx->duration)
+        _duration_ms = av_rescale_q(_ctx->ctx->duration, timebase, { 1, 1000 });
 
     return true;
 }
@@ -165,10 +144,13 @@ void CXPlayerDemuxImpl::close()
     if (nullptr == _ctx)
         return;
 
-    _ctx->ts.store(0);
-    _ctx->state.store(XPLAYER_DEMUXER_NONE);
+    std::string url = _url;
+    update();
     if (nullptr != _ctx->ctx)
         _ctx->ctx.reset();
+    _url.clear();
+    _duration_ms = -1;
+    xplayer_log_info("Close '%s' successfully", url.c_str());
 }
 
 int64_t CXPlayerDemuxImpl::duration() const
@@ -202,32 +184,7 @@ AVStream * CXPlayerDemuxImpl::getStreamInfo(int index) const
     return _ctx->ctx->streams[index];
 }
 
-int CXPlayerDemuxImpl::seek(int stream_index, int64_t timestamp)
-{
-    if (nullptr == _ctx || nullptr == _ctx->ctx)
-    {
-        xplayer_log_warn("Not open yet");
-        return -1;
-    }
-
-    if (stream_index < 0 || stream_index >= static_cast<int>(_ctx->ctx->nb_streams))
-    {
-        xplayer_log_warn("Invalid stream index: %d for url %s", stream_index, _url.c_str());
-        return -1;
-    }
-
-    const auto time_base = _ctx->ctx->streams[stream_index]->time_base;
-    const auto ts = av_rescale_q(timestamp * AV_TIME_BASE / 1000, AV_TIME_BASE_Q, time_base);
-    int ret = av_seek_frame(_ctx->ctx.get(), stream_index, ts, AVSEEK_FLAG_BACKWARD);
-    if (ret < 0)
-    {
-        xplayer_log_error("%s", xplayer_error(ret).c_str());
-    }
-
-    return ret;
-}
-
-bool CXPlayerDemuxImpl::readPacket(AVPacket & pkt, bool & over)
+bool CXPlayerDemuxImpl::seek(int stream_index, int64_t timestamp)
 {
     if (nullptr == _ctx || nullptr == _ctx->ctx)
     {
@@ -235,10 +192,36 @@ bool CXPlayerDemuxImpl::readPacket(AVPacket & pkt, bool & over)
         return false;
     }
 
-    av_init_packet(&pkt);
+    if (stream_index < 0 || stream_index >= static_cast<int>(_ctx->ctx->nb_streams))
+    {
+        xplayer_log_warn("Invalid stream index: %d for url %s", stream_index, _url.c_str());
+        return false;
+    }
 
-    _ctx->ts.store(xpu_time_ms());
-    _ctx->state.store(XPLAYER_DEMUXER_READ);
+    const auto time_base = _ctx->ctx->streams[stream_index]->time_base;
+    const auto ts = av_rescale_q(timestamp * AV_TIME_BASE / 1000, AV_TIME_BASE_Q, time_base);
+    int ret = av_seek_frame(_ctx->ctx.get(), stream_index, ts, AVSEEK_FLAG_BACKWARD);
+    if (ret < 0)
+    {
+        xplayer_log_error("Url '%s' seek to %" PRId64 " failed for %s", 
+                          _url.c_str(), timestamp, xplayer_error(ret).c_str());
+        return false;
+    }
+
+    return true;
+}
+
+bool CXPlayerDemuxImpl::readPacket(AVPacket & pkt, bool & over)
+{
+    over = false;
+
+    if (nullptr == _ctx || nullptr == _ctx->ctx)
+    {
+        xplayer_log_warn("Not open yet");
+        return false;
+    }
+
+    update(XPLAYER_DEMUXER_READ);
 
     int ret = av_read_frame(_ctx->ctx.get(), &pkt);
     if (0 != ret)
@@ -249,11 +232,57 @@ bool CXPlayerDemuxImpl::readPacket(AVPacket & pkt, bool & over)
             return true;
         }
 
-        xplayer_log_error("%s", xplayer_error(ret).c_str());
+        xplayer_log_error("Url '%s' read failed for %s", _url.c_str(), xplayer_error(ret).c_str());
         return false;
     }
 
+    xplayer_log_debug("Read si: %d, flags: %d, dts: %" PRId64 ", pts: %" PRId64 ", duration: %" PRId64 ", bytes: %d in url %s",
+                      pkt.stream_index, pkt.flags, pkt.dts, pkt.pts, pkt.duration, pkt.size, _url.c_str());
+
     return true;
+}
+
+int CXPlayerDemuxImpl::interruptCallback(void * opaque)
+{
+    auto * ctx = reinterpret_cast<CXPlayerDemuxImpl *>(opaque);
+    const auto ts = xpu_time_ms();
+    const auto state = ctx->_ctx->state.load();
+    if (ctx->_timeout_ms < 1 || XPLAYER_DEMUXER_NONE == state ||
+        (ctx->_timeout_ms > 0 && ts - ctx->_ctx->ts.load() < ctx->_timeout_ms))
+        return 0;
+
+    std::string label;
+    switch (state)
+    {
+    case XPLAYER_DEMUXER_OPEN:
+        label = "avformat_open_input";
+        break;
+    case XPLAYER_DEMUXER_FIND:
+        label = "avformat_find_stream_info";
+        break;
+    case XPLAYER_DEMUXER_READ:
+        label = "av_read_frame";
+        break;
+    default:
+        break;
+    }
+    xplayer_log_error("Url '%s' %s timeout", ctx->_url.c_str(), label.c_str());
+
+    return AVERROR_EXIT;
+}
+
+void CXPlayerDemuxImpl::update(int state)
+{
+    if (XPLAYER_DEMUXER_NONE == state)
+    {
+        _ctx->ts.store(0);
+        _ctx->state.store(XPLAYER_DEMUXER_NONE);
+    }
+    else
+    {
+        _ctx->ts.store(xpu_time_ms());
+        _ctx->state.store(static_cast<XPLAYER_DEMUXER_STATE>(state));
+    }
 }
 
 AVDictionary * CXPlayerDemuxImpl::setupOpt(const std::map<std::string, std::string> & kvs)
@@ -355,7 +384,6 @@ bool CXPlayerDemuxImpl::setupOpts(const std::map<std::string, std::string> & kvs
     }
 
     bool succ = true;
-    const AVClass * cc = avcodec_get_class();
     for (int i = 0; i < cnt; i++)
     {
         if (filterCodecOpts(dict, i, opts[i]))
