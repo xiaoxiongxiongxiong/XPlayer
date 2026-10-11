@@ -11,7 +11,7 @@ class CSpeedWidget : public QWidget
     Q_OBJECT
 
 public:
-    explicit CSpeedWidget(CXPlayerSource * ctx, QWidget * parent = nullptr);
+    explicit CSpeedWidget(const std::shared_ptr<CXPlayerSource> & ctx, QWidget * parent = nullptr);
     ~CSpeedWidget();
 
 public slots:
@@ -26,7 +26,7 @@ private:
     Ui::CSpeedWidget ui;
 
     QButtonGroup * m_grpSpeed = nullptr;
-    std::unique_ptr<CXPlayerSource> m_ptrContext = nullptr;
+    std::shared_ptr<CXPlayerSource> m_ptrContext = nullptr;
 };
 
 #endif // SPEEDWIDGET_H

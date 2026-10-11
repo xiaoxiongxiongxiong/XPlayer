@@ -7,7 +7,7 @@
 #include "xplayer_config.h"
 #include "xplayer_source.h"
 
-FontWidget::FontWidget(CXPlayerSource * ctx, QWidget *parent)
+FontWidget::FontWidget(const std::shared_ptr<CXPlayerSource> & ctx, QWidget *parent)
     : m_ptrContext(ctx),
     QDialog(parent)
 {

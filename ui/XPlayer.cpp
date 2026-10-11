@@ -413,7 +413,7 @@ void XPlayer::onBtnClickedLive()
 
 void XPlayer::onBtnClickedFont()
 {
-    FontWidget fw(m_ptrContext.get());
+    FontWidget fw(m_ptrContext);
     fw.exec();
 }
 
@@ -492,7 +492,7 @@ void XPlayer::onBtnClickedMore()
 void XPlayer::onBtnClickedSpeed()
 {
     if (nullptr == m_pSpeedWidget)
-        m_pSpeedWidget = new CSpeedWidget(m_ptrContext.get(), this);
+        m_pSpeedWidget = new CSpeedWidget(m_ptrContext, this);
 
     if (nullptr == m_pSpeedWidget)
     {
@@ -878,7 +878,7 @@ void XPlayer::updateCursorShape(const QPoint & pt)
 
 void XPlayer::play(const std::string & url)
 {
-    m_ptrContext = std::make_unique<CXPlayerSource>();
+    m_ptrContext = std::make_shared<CXPlayerSource>();
 
     m_ptrContext->setFontPath(CXPlayerConfig::uniqueInstance().get<xplayer_font_path_t>());
     m_ptrContext->setFontSize(CXPlayerConfig::uniqueInstance().get<xplayer_font_size_t>());

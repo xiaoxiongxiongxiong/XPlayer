@@ -8,7 +8,7 @@
 #include "xplayer_config.h"
 #include "xplayer_source.h"
 
-CSpeedWidget::CSpeedWidget(CXPlayerSource * ctx, QWidget *parent)
+CSpeedWidget::CSpeedWidget(const std::shared_ptr<CXPlayerSource> & ctx, QWidget *parent)
     : m_ptrContext(ctx),
     QWidget(parent)
 {

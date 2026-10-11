@@ -115,6 +115,7 @@ private:
     QPoint m_ptStart;
     QRect m_recStart;
     bool m_blPressed = false;
+    std::atomic_bool m_blSeek = { false };
 
     // 视频
     QMenu * m_pmnuVideoTracks = nullptr;
@@ -139,7 +140,7 @@ private:
     // 
     QWidget * m_wndScreenParent = nullptr;
 
-    std::unique_ptr<CXPlayerSource> m_ptrContext = nullptr;
+    std::shared_ptr<CXPlayerSource> m_ptrContext = nullptr;
 
     int m_iTid = -1;
 };

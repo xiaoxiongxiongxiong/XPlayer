@@ -10,7 +10,7 @@ class FontWidget : public QDialog
     Q_OBJECT
 
 public:
-    FontWidget(CXPlayerSource * ctx, QWidget *parent = nullptr);
+    FontWidget(const std::shared_ptr<CXPlayerSource> & ctx, QWidget *parent = nullptr);
     ~FontWidget();
 
 public slots:
@@ -27,6 +27,6 @@ private:
 private:
     Ui::FontWidgetClass ui;
 
-    std::unique_ptr<CXPlayerSource> m_ptrContext = nullptr;
+    std::shared_ptr<CXPlayerSource> m_ptrContext = nullptr;
 };
 
