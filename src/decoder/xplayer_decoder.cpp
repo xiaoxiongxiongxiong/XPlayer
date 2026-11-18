@@ -14,7 +14,6 @@ void ICXPlayerDecoder::destroy()
     if (nullptr == _ctx)
         return;
 
-    avcodec_close(_ctx);
     avcodec_free_context(&_ctx);
 }
 

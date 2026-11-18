@@ -626,10 +626,8 @@ AVFrame * CXPlayerStream::makeAudioFrame(const AVFrame & src, const uint8_t * da
         return false;
     }
 
-    frm->channels = 2;
-    frm->channel_layout = AV_CH_LAYOUT_STEREO;
     frm->format = AV_SAMPLE_FMT_S16;
-    av_channel_layout_default(&frm->ch_layout, 2);
+    av_channel_layout_from_string(&frm->ch_layout, "stereo");
     frm->sample_rate = src.sample_rate;
     frm->nb_samples = src.nb_samples;
     int ret = av_frame_copy_props(frm, &src);
