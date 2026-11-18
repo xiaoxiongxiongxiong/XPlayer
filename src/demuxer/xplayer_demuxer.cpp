@@ -38,13 +38,6 @@ struct CXPlayerDemuxImpl::xplayer_format_context_t
     std::atomic_int64_t ts = { 0 };
 };
 
-static inline std::string xplayer_error(int code)
-{
-    char buff[AV_ERROR_MAX_STRING_SIZE] = { 0 };
-    av_strerror(code, buff, AV_ERROR_MAX_STRING_SIZE);
-    return std::string(buff);
-}
-
 CXPlayerDemuxImpl::CXPlayerDemuxImpl()
 {
     _ctx = std::make_unique<xplayer_format_context_t>();
@@ -92,7 +85,7 @@ bool CXPlayerDemuxImpl::open(const std::string & url, const std::string & specs,
     av_dict_free(&dict);
     if (0 != ret)
     {
-        xplayer_log_error("Open '%s' failed, err: %s", url.c_str(), xplayer_error(ret).c_str());
+        xplayer_log_error("Open '%s' failed, err: %s", url.c_str(), xpu_ffmpeg_error(ret).c_str());
         update();
         return false;
     }
@@ -124,7 +117,7 @@ bool CXPlayerDemuxImpl::open(const std::string & url, const std::string & specs,
     update();
     if (ret < 0)
     {
-        xplayer_log_warn("Find '%s' stream info failed, err: %s", url.c_str(), xplayer_error(ret).c_str());
+        xplayer_log_warn("Find '%s' stream info failed, err: %s", url.c_str(), xpu_ffmpeg_error(ret).c_str());
         return false;
     }
 
@@ -167,7 +160,7 @@ int CXPlayerDemuxImpl::getStreamsCount() const
 }
 
 // 获取流信息
-AVStream * CXPlayerDemuxImpl::getStreamInfo(int index) const
+AVStream * CXPlayerDemuxImpl::getStream(int index) const
 {
     if (nullptr == _ctx || nullptr == _ctx->ctx)
     {
@@ -204,7 +197,7 @@ bool CXPlayerDemuxImpl::seek(int stream_index, int64_t timestamp)
     if (ret < 0)
     {
         xplayer_log_error("Url '%s' seek to %" PRId64 " failed for %s", 
-                          _url.c_str(), timestamp, xplayer_error(ret).c_str());
+                          _url.c_str(), timestamp, xpu_ffmpeg_error(ret).c_str());
         return false;
     }
 
@@ -232,7 +225,7 @@ bool CXPlayerDemuxImpl::readPacket(AVPacket & pkt, bool & over)
             return true;
         }
 
-        xplayer_log_error("Url '%s' read failed for %s", _url.c_str(), xplayer_error(ret).c_str());
+        xplayer_log_error("Url '%s' read failed for %s", _url.c_str(), xpu_ffmpeg_error(ret).c_str());
         return false;
     }
 
@@ -301,7 +294,7 @@ AVDictionary * CXPlayerDemuxImpl::setupOpt(const std::map<std::string, std::stri
         if (ret >= 0)
             continue;
 
-        xplayer_log_warn("Set key: %s, val: %s failed, err: %s", key.c_str(), val.c_str(), xplayer_error(ret).c_str());
+        xplayer_log_warn("Set key: %s, val: %s failed, err: %s", key.c_str(), val.c_str(), xpu_ffmpeg_error(ret).c_str());
         if (nullptr != dict)
             av_dict_free(&dict);
         return nullptr;
@@ -356,7 +349,7 @@ bool CXPlayerDemuxImpl::filterCodecOpts(const AVDictionary * dict, int stream_in
             ret = av_dict_set(&opt, t->key + 1, t->value, 0);
         if (ret < 0)
         {
-            xplayer_log_warn("Set key: %s, val: %s failed, err: %s", key, t->value, xplayer_error(ret).c_str());
+            xplayer_log_warn("Set key: %s, val: %s failed, err: %s", key, t->value, xpu_ffmpeg_error(ret).c_str());
             av_dict_free(&opt);
             return false;
         }

@@ -9,6 +9,7 @@
 
 extern "C" {
 #include "libavutil/pixfmt.h"
+#include "libavutil/error.h"
 }
 
 #define XPLAYER_BUFF_MAX_LEN 256
@@ -58,6 +59,13 @@ std::string xpu_format_string(const char * fmt, va_list vl)
         str.assign(buff, static_cast<size_t>(bytes));
 
     return str;
+}
+
+std::string xpu_ffmpeg_error(int code)
+{
+    char buff[AV_ERROR_MAX_STRING_SIZE] = { 0 };
+    av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, code);
+    return std::string(buff);
 }
 
 bool xpu_file2str(const std::string & path, std::vector<char> & buff, std::string & err)

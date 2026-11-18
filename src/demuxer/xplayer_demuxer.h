@@ -16,6 +16,9 @@ public:
     CXPlayerDemuxImpl();
     ~CXPlayerDemuxImpl();
 
+    CXPlayerDemuxImpl(const CXPlayerDemuxImpl &) = delete;
+    CXPlayerDemuxImpl & operator=(const CXPlayerDemuxImpl &) = delete;
+
     // 打开
     bool open(const std::string & url, const std::string & specs, int timeout = 10000);
     // 关闭
@@ -28,7 +31,7 @@ public:
     int getStreamsCount() const;
 
     // 获取流信息
-    AVStream * getStreamInfo(int index) const;
+    AVStream * getStream(int index) const;
 
     // 定位
     bool seek(int stream_index, int64_t timestamp);

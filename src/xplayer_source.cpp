@@ -79,10 +79,13 @@ bool CXPlayerSource::open(const std::string & url, const std::string & params)
 {
     av_log_set_callback(av_log_cb);
 
-    _ctx = std::make_unique<CXPlayerDemuxImpl>();
-    if (nullptr == _ctx)
+    try
     {
-        xplayer_log_error("No enough memory");
+        _ctx = std::make_unique<CXPlayerDemuxImpl>();
+    }
+    catch (const std::exception & e)
+    {
+        xplayer_log_error("Open url '%s' failed, err: %s", url.c_str(), e.what());
         return false;
     }
 
@@ -180,7 +183,7 @@ void CXPlayerSource::getStreamsInfo(std::vector<int> & ais, std::vector<int> & v
     const auto cnt = _ctx->getStreamsCount();
     for (int i = 0; i < cnt; i++)
     {
-        const auto * stream = _ctx->getStreamInfo(i);
+        const auto * stream = _ctx->getStream(i);
         if (AVMEDIA_TYPE_AUDIO == stream->codecpar->codec_type)
             ais.emplace_back(i);
         else if (AVMEDIA_TYPE_VIDEO == stream->codecpar->codec_type)
@@ -316,7 +319,7 @@ bool CXPlayerSource::createStreams()
     const auto cnt = _ctx->getStreamsCount();
     for (int i = 0; i < cnt; ++i)
     {
-        const auto * stream = _ctx->getStreamInfo(i);
+        const auto * stream = _ctx->getStream(i);
         if (nullptr == stream)
             continue;
 
@@ -381,7 +384,7 @@ bool CXPlayerSource::initAudioRenderer(const std::string & device)
     if (-1 == _audio_stream_index.load())
         return true;
 
-    auto * avs = _ctx->getStreamInfo(_audio_stream_index.load());
+    auto * avs = _ctx->getStream(_audio_stream_index.load());
     auto * codecpar = avs ? avs->codecpar : nullptr;
     if (nullptr == codecpar)
     {
@@ -766,7 +769,7 @@ std::string CXPlayerSource::formatDetailString()
 
     if (_cur_frames.load() < 0 && -1 != _video_stream_index.load())
     {
-        const auto * stream = _ctx->getStreamInfo(_video_stream_index.load());
+        const auto * stream = _ctx->getStream(_video_stream_index.load());
         auto duration_ms = static_cast<double>(stream->duration) * av_q2d(stream->time_base) * 1000.0;
         auto tmp = static_cast<double>(_dst_pos_ms.load()) / duration_ms * static_cast<double>(stream->nb_frames);
         _cur_frames.store(static_cast<int64_t>(std::round(tmp)));
@@ -790,7 +793,7 @@ std::string CXPlayerSource::formatDetailString()
 
     if (-1 != _video_stream_index.load())
     {
-        const auto * stream = _ctx->getStreamInfo(_video_stream_index.load());
+        const auto * stream = _ctx->getStream(_video_stream_index.load());
         const auto * codecpar = stream->codecpar;
 
         std::string video_info = xpu_format_string(
@@ -806,7 +809,7 @@ std::string CXPlayerSource::formatDetailString()
 
     if (-1 != _audio_stream_index.load())
     {
-        const auto * stream = _ctx->getStreamInfo(_audio_stream_index.load());
+        const auto * stream = _ctx->getStream(_audio_stream_index.load());
         const auto * codecpar = stream->codecpar;
         std::string audio_info = xpu_format_string(
             "\nAudio: %s, %d Hz, %d channels, %s",
