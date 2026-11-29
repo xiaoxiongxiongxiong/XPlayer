@@ -1,0 +1,31 @@
+<RCC>
+    <qresource prefix="/XPlayer">
+        <file>res/backward.ico</file>
+        <file>res/forward.ico</file>
+        <file>res/last.ico</file>
+        <file>res/link.ico</file>
+        <file>res/next.ico</file>
+        <file>res/pause.ico</file>
+        <file>res/play.ico</file>
+        <file>res/silence.ico</file>
+        <file>res/stop.ico</file>
+        <file>res/voice.ico</file>
+        <file>res/vod.ico</file>
+        <file>res/live.ico</file>
+        <file>res/close_hover.ico</file>
+        <file>res/close_normal.ico</file>
+        <file>res/minimize_hover.ico</file>
+        <file>res/minimize_normal.ico</file>
+        <file>res/maximize_normal.ico</file>
+        <file>res/maximize_hover.ico</file>
+        <file>res/XPlayer.ico</file>
+        <file>res/RecordList.ico</file>
+        <file>res/more.ico</file>
+        <file>res/selected.png</file>
+        <file>res/cycle.ico</file>
+        <file>res/random.ico</file>
+        <file>res/sequence.ico</file>
+        <file>res/single.ico</file>
+        <file>res/PlayList.ico</file>
+    </qresource>
+</RCC>
