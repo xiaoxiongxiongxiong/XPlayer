@@ -10,8 +10,9 @@ extern "C" {
 #include "xplayer_log.h"
 #include "xplayer_utils.h"
 #include "xplayer_demuxer.h"
-#include "xplayer_audio_render_sdl.h"
-#include "xplayer_video_renderer.h"
+#include "xplayer_renderer_audio.h"
+#include "xplayer_renderer_video.h"
+#include "xplayer_renderer_text.h"
 #include "xplayer_stream.h"
 
 // FFmpeg log回调函数
@@ -206,7 +207,7 @@ bool CXPlayerSource::play(const void * wnd, int width, int height, const std::st
         return false;
 
     std::vector<XPLAYER_PIXEL_FORMAT_TYPE> formats;
-    _video_renderer->supportedPixelFormat(formats);
+    //_video_renderer->supportedPixelFormat(formats);
 
     for (const auto & si : _streams)
     {
@@ -418,33 +419,33 @@ bool CXPlayerSource::initVideoRenderer(const void * wnd, int width, int height)
     if (nullptr != _video_renderer)
         return true;
 
-    _video_renderer = CXPlayerVideoRendererFactory::create(_video_renderer_type.load(), wnd);
-    if (nullptr == _video_renderer)
-    {
-        xplayer_log_error("Create CXPlayerVideoRenderSDL instance failed");
-        return false;
-    }
+    //_video_renderer = CXPlayerVideoRendererFactory::create(_video_renderer_type.load(), wnd);
+    //if (nullptr == _video_renderer)
+    //{
+    //    xplayer_log_error("Create CXPlayerVideoRenderSDL instance failed");
+    //    return false;
+    //}
 
-    _video_renderer->setFontSize(_font_size);
-    _video_renderer->setFontPath(_font_path);
-    _video_renderer->setFontColor(_font_color);
-    if (!_video_renderer->create(wnd, width, height))
-    {
-        xplayer_log_warn("Create video renderer failed for url %s", _name.c_str());
-        CXPlayerVideoRendererFactory::destroy(_video_renderer);
-        return false;
-    }
+    //_video_renderer->setFontSize(_font_size);
+    //_video_renderer->setFontPath(_font_path);
+    //_video_renderer->setFontColor(_font_color);
+    //if (!_video_renderer->create(wnd, width, height))
+    //{
+    //    xplayer_log_warn("Create video renderer failed for url %s", _name.c_str());
+    //    CXPlayerVideoRendererFactory::destroy(_video_renderer);
+    //    return false;
+    //}
 
     return true;
 }
 
 void CXPlayerSource::uninitVideoRenderer()
 {
-    if (_video_renderer)
-    {
-        _video_renderer->destroy();
-        CXPlayerVideoRendererFactory::destroy(_video_renderer);
-    }
+    //if (_video_renderer)
+    //{
+    //    _video_renderer->destroy();
+    //    CXPlayerVideoRendererFactory::destroy(_video_renderer);
+    //}
 }
 
 void CXPlayerSource::readPacketsThr()
@@ -608,7 +609,7 @@ void CXPlayerSource::videoPlayThr()
             if (!flag)
             {
                 _streams[stream_index]->clear();
-                _video_renderer->clear();
+                //_video_renderer->clear();
                 stream_index = _video_stream_index.load();
                 flag = true;
             }
@@ -644,11 +645,11 @@ void CXPlayerSource::videoPlayThr()
             continue;
         }
 
-        if (_wnd_changed)
-        {
-            _video_renderer->resize(_wnd_width.load(), _wnd_height.load());
-            _wnd_changed.store(false);
-        }
+        //if (_wnd_changed)
+        //{
+        //    _video_renderer->resize(_wnd_width.load(), _wnd_height.load());
+        //    _wnd_changed.store(false);
+        //}
 
         int64_t delay_ms = 0;
         if (-1 != _audio_stream_index.load() && _audio_clock.load() > 0)
@@ -669,22 +670,22 @@ void CXPlayerSource::videoPlayThr()
         if (delay_ms > 0)
             std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
 
-        if (_font_changed.load())
-        {
-            _video_renderer->setFontSize(_font_size);
-            _video_renderer->setFontColor(_font_color);
-            _font_changed.store(false);
-        }
+        //if (_font_changed.load())
+        //{
+        //    _video_renderer->setFontSize(_font_size);
+        //    _video_renderer->setFontColor(_font_color);
+        //    _font_changed.store(false);
+        //}
 
-        auto str = formatDetailString();
-        _video_renderer->renderer(frm.width, frm.height, stream->getPixelFormat(), frm.data, frm.linesize, str);
+        //auto str = formatDetailString();
+        //_video_renderer->renderer(frm.width, frm.height, stream->getPixelFormat(), frm.data, frm.linesize, str);
         _cur_frames++;
         flag = false;
         av_frame_unref(&frm);
     }
 
-    if (_video_renderer)
-        _video_renderer->clear();
+    //if (_video_renderer)
+    //    _video_renderer->clear();
     _last_ts = 0;
     _cur_frames.store(0);
     _last_frames.store(0);

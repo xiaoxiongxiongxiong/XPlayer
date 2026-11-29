@@ -3,6 +3,7 @@
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QListWidget>
 #include <QMenu>
+#include <QActionGroup>
 #include "ui_XPlayer.h"
 
 class QMenuBar;

@@ -14,7 +14,7 @@
 class CXPlayerDemuxImpl;
 class CXPlayerStream;
 class CXPlayerAudioRender;
-class ICXPlayerVideoRenderer;
+class CXPlayerRendererVideo;
 
 class CXPlayerSource final
 {
@@ -178,7 +178,7 @@ private:
     // 视频流索引
     std::atomic_int _video_stream_index = { -1 };
     // 视频渲染器
-    ICXPlayerVideoRenderer * _video_renderer = nullptr;
+    CXPlayerRendererVideo * _video_renderer = nullptr;
     //
     std::atomic<XPLAYER_VIDEO_RENDERER_TYPE> _video_renderer_type = { XPLAYER_VIDEO_RENDERER_SDL2 };
 

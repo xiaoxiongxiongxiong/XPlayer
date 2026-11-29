@@ -78,7 +78,7 @@ QWidget::titlebar {
            <number>0</number>
           </property>
           <item>
-           <widget class="CXPlayerVideoRenderOpengl" name="m_wndScreen">
+           <widget class="CScreenWidget" name="m_wndScreen">
             <property name="acceptDrops">
              <bool>true</bool>
             </property>
@@ -397,9 +397,9 @@ QWidget::titlebar {
  <layoutdefault spacing="6" margin="11"/>
  <customwidgets>
   <customwidget>
-   <class>CXPlayerVideoRenderOpengl</class>
+   <class>CScreenWidget</class>
    <extends>QOpenGLWidget</extends>
-   <header>xplayer_video_render_opengl.h</header>
+   <header>ScreenWidget.h</header>
   </customwidget>
   <customwidget>
    <class>CMenuWidget</class>
