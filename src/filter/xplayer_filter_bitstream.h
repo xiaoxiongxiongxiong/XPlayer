@@ -1,5 +1,5 @@
-﻿#ifndef __XPLAYER_FILTER_BSF_H__
-#define __XPLAYER_FILTER_BSF_H__
+﻿#ifndef __XPLAYER_FILTER_BITSTREAM_H__
+#define __XPLAYER_FILTER_BITSTREAM_H__
 
 #include <cstdbool>
 #include <string>

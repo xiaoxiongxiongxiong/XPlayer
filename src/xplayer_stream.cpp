@@ -7,7 +7,7 @@ extern "C" {
 #include "xplayer_log.h"
 #include "xplayer_utils.h"
 #include "xplayer_config.h"
-#include "xplayer_filter_bsf.h"
+#include "xplayer_filter_bitstream.h"
 #include "xplayer_decoder.h"
 #include "xplayer_video_rescaler.h"
 #include "xplayer_audio_resampler.h"
@@ -623,7 +623,7 @@ AVFrame * CXPlayerStream::makeAudioFrame(const AVFrame & src, const uint8_t * da
     if (nullptr == frm)
     {
         xplayer_log_warn("No enough memory");
-        return false;
+        return nullptr;
     }
 
     frm->format = AV_SAMPLE_FMT_S16;
@@ -637,7 +637,7 @@ AVFrame * CXPlayerStream::makeAudioFrame(const AVFrame & src, const uint8_t * da
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
         xplayer_log_warn("%s", buff);
         av_frame_free(&frm);
-        return false;
+        return nullptr;
     }
 
     ret = av_frame_get_buffer(frm, 0);
@@ -647,7 +647,7 @@ AVFrame * CXPlayerStream::makeAudioFrame(const AVFrame & src, const uint8_t * da
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
         xplayer_log_warn("%s", buff);
         av_frame_free(&frm);
-        return false;
+        return nullptr;
     }
 
     memcpy(frm->data[0], data, len);
