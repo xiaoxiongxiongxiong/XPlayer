@@ -4,6 +4,7 @@
 #include "xplayer_decoder.h"
 
 typedef struct AVBufferRef AVBufferRef;
+typedef struct AVCodec AVCodec;
 
 class CXPlayerDecoderHardware : public ICXPlayerDecoder
 {
@@ -28,6 +29,9 @@ public:
 
     // 获取错误信息
     const char * err() const override;
+
+private:
+    bool probeDevice(const AVCodec * codec, enum AVHWDeviceType & type);
 
 private:
     // 硬件设备上下文
