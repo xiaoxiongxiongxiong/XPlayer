@@ -1,13 +1,13 @@
-#ifndef __XPLAYER_VIDEO_RENDERER_OPENGL_H__
+﻿#ifndef __XPLAYER_VIDEO_RENDERER_OPENGL_H__
 #define __XPLAYER_VIDEO_RENDERER_OPENGL_H__
 
 #include <string>
 #include <vector>
 #include <unordered_map>
-#include <QOpenGLFunctions_3_0>
-#include <QVector4D>
 
 #include "xplayer_definitions.h"
+
+class QOpenGLFunctions_3_0;
 
 typedef struct _xplayer_plane_desc_t
 {
@@ -31,10 +31,10 @@ typedef struct _xplayer_policy_t
     std::vector<xplayer_plane_desc_t> planes;
 } xplayer_policy_t;
 
-class CXPlayerRendererVideo : protected QOpenGLFunctions_3_0
+class CXPlayerRendererVideo
 {
 public:
-	CXPlayerRendererVideo() = default;
+    CXPlayerRendererVideo(QOpenGLFunctions_3_0 * gl);
 	~CXPlayerRendererVideo() = default;
 
     // 初始化
@@ -43,40 +43,31 @@ public:
     void deinit();
 
     // 渲染
-    bool render(
-        int width, int height, XPLAYER_PIXEL_FORMAT_TYPE format,
-        uint8_t * data[8], int linesize[8], const std::string & str = ""
-    );
+    bool render(int width, int height, XPLAYER_PIXEL_FORMAT_TYPE format, uint8_t * data[8], int linesize[8]);
 
 private:
     void initPolicies();
 
-    GLuint compileShader(GLenum type, const std::string & path);
-
-    bool initShader(const XPLAYER_PIXEL_FORMAT_TYPE & format);
     void uninitShader();
-
-    bool initShader(const std::string & path, GLuint vertex, GLuint & program, const bool & flag = true);
-
-    bool initTextures(const XPLAYER_PIXEL_FORMAT_TYPE & format, const bool & flag = false);
-    void uninitTextures(const bool & flag = false);
 
     void initVertices();
     void uninitVertices();
 
 private:
+    QOpenGLFunctions_3_0 * _gl = nullptr;
+
     std::unordered_map<XPLAYER_PIXEL_FORMAT_TYPE, xplayer_policy_t> _policies;
 
     // 图像
-    std::vector<GLuint> _textures;
-    GLuint _program = 0;
-    GLuint _vao = 0;
-    GLuint _vbo = 0;
-    GLuint _ebo = 0;
-    GLint _locs[3] = { -1 };
+    std::vector<uint32_t> _textures;
+    uint32_t _program = 0;
+    uint32_t _vao = 0;
+    uint32_t _vbo = 0;
+    uint32_t _ebo = 0;
+    int32_t _locs[3] = { -1 };
 
-    GLuint _vertex_loc = 0;
-    GLuint _texture_loc = 1;
+    uint32_t _vertex_loc = 0;
+    uint32_t _texture_loc = 1;
 
     std::atomic_int _img_width = { 0 };
     std::atomic_int _img_height = { 0 };

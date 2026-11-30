@@ -1,25 +1,106 @@
-#include "xplayer_renderer_video.h"
+ï»¿#include "xplayer_renderer_video.h"
+
+#include <QOpenGLFunctions_3_0>
+
 #include "xplayer_utils.h"
 #include "xplayer_log.h"
+#include "xplayer_renderer_utils.h"
+
+CXPlayerRendererVideo::CXPlayerRendererVideo(QOpenGLFunctions_3_0 * gl):
+    _gl(gl)
+{
+}
 
 bool CXPlayerRendererVideo::init(XPLAYER_PIXEL_FORMAT_TYPE format)
 {
+    if (nullptr == _gl)
+    {
+        xplayer_log_warn("OpenGL functions pointer is nullptr");
+        return false;
+    }
+
+    auto found = _policies.find(format);
+    if (_policies.end() == found)
+    {
+        xplayer_log_warn("Unsupported pixel format: %d", format);
+        return false;
+    }
+
+    const auto & pol = (*found).second;
+
+    // é¡¶ç‚¹ç€è‰²å™¨
+    GLuint vs = xgl::compileShader(_gl, GL_VERTEX_SHADER, "shaders/xplayer_common.vs");
+    if (0 == vs)
+    {
+        xplayer_log_warn("Compile shader file 'shaders/xplayer_common.vs' failed");
+        return false;
+    }
+
+    GLuint fs = xgl::compileShader(_gl, GL_FRAGMENT_SHADER, pol.fs_path);
+    if (0 == fs)
+    {
+        xplayer_log_warn("Compile shader file '%s' failed", pol.fs_path.c_str());
+        _gl->glDeleteShader(vs);
+        return false;
+    }
+
+    std::map<GLuint, std::string> attribs = {
+        { _vertex_loc,  "xplayer_Position" },
+        { _texture_loc, "xplayer_TextureIn" }
+    };
+    _program = xgl::linkProgram(_gl, vs, fs, attribs);
+    _gl->glDeleteShader(vs);
+    _gl->glDeleteShader(fs);
+    if (0 == _program)
+    {
+        xplayer_log_warn("Link video shader program failed");
+        return false;
+    }
+
+    for (int i = 0; i < pol.plane_cnt; i++)
+    {
+        _locs[i] = _gl->glGetUniformLocation(_program, pol.planes[i].uniform_name.c_str());
+    }
+
+    if (!xgl::initTextures(_gl, _textures, pol.plane_cnt))
+    {
+        xplayer_log_warn("Init font texture failed");
+        _gl->glDeleteProgram(_program);
+        _program = 0;
+        return false;
+    }
+
+    initVertices();
+
     return true;
 }
 
 void CXPlayerRendererVideo::deinit()
 {
+    if (nullptr == _gl)
+    {
+        xplayer_log_warn("OpenGL functions pointer is nullptr");
+        return;
+    }
+
+    uninitShader();
+    xgl::deinitTextures(_gl, _textures);
+    uninitVertices();
 }
 
-bool CXPlayerRendererVideo::render(
-    int width, int height, XPLAYER_PIXEL_FORMAT_TYPE format,
-    uint8_t * data[8], int linesize[8], const std::string & str
-)
+bool CXPlayerRendererVideo::render(int width, int height, XPLAYER_PIXEL_FORMAT_TYPE format,
+                                   uint8_t * data[8], int linesize[8])
 {
+    if (nullptr == _gl)
+    {
+        xplayer_log_warn("OpenGL functions pointer is nullptr");
+        return false;
+    }
+
     auto found = _policies.find(format);
     if (_policies.end() == found)
     {
-        xplayer_log_warn("Unsupported format: %d", format);
+        xplayer_log_warn("Unsupported pixel format: %d", format);
         return false;
     }
 
@@ -50,29 +131,29 @@ bool CXPlayerRendererVideo::render(
         changed = true;
     }
 
-    glDisable(GL_BLEND);
-    glUseProgram(_program);
+    _gl->glDisable(GL_BLEND);
+    _gl->glUseProgram(_program);
     for (int i = 0; i < pol.plane_cnt; ++i)
     {
         const auto & pl = pol.planes[i];
         const int uw = pl.upload_w(width);
         const int uh = pl.upload_h(height);
-        glActiveTexture(GL_TEXTURE0 + i);
-        glBindTexture(GL_TEXTURE_2D, _textures[i]);
+        _gl->glActiveTexture(GL_TEXTURE0 + i);
+        _gl->glBindTexture(GL_TEXTURE_2D, _textures[i]);
         if (changed)
-            glTexImage2D(GL_TEXTURE_2D, 0, pl.ifmt, uw, uh, 0, pl.fmt, GL_UNSIGNED_BYTE, data[i]);
+            _gl->glTexImage2D(GL_TEXTURE_2D, 0, pl.ifmt, uw, uh, 0, pl.fmt, GL_UNSIGNED_BYTE, data[i]);
         else
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, uw, uh, pl.fmt, GL_UNSIGNED_BYTE, data[i]);
+            _gl->glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, uw, uh, pl.fmt, GL_UNSIGNED_BYTE, data[i]);
         if (_locs[i] >= 0)
-            glUniform1i(_locs[i], i);
+            _gl->glUniform1i(_locs[i], i);
     }
     //if (_color_space_loc >= 0) 
     //    glUniform1i(_color_space_loc, 0);
 
-    glBindVertexArray(_vao);
-    glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
-    glBindVertexArray(0);
-    glUseProgram(0);
+    _gl->glBindVertexArray(_vao);
+    _gl->glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+    _gl->glBindVertexArray(0);
+    _gl->glUseProgram(0);
 
     return true;
 }
@@ -127,203 +208,23 @@ void CXPlayerRendererVideo::initPolicies()
     packed(XPLAYER_PIXEL_FORMAT_YVYU, "shaders/xplayer_yvyu.fs");
 }
 
-GLuint CXPlayerRendererVideo::compileShader(GLenum type, const std::string & path)
-{
-    GLint status = 0;
-
-    std::vector<char> buff;
-    std::string err;
-    if (!xpu_file2str(path, buff, err))
-    {
-        xplayer_log_error("%s", err.c_str());
-        return 0;
-    }
-    buff.push_back('\0');
-
-    const auto * src = buff.data();
-    auto shader = glCreateShader(type);
-    glShaderSource(shader, 1, &src, nullptr);
-    glCompileShader(shader);
-
-    // ¼ì²é±àÒë´íÎó
-    glGetShaderiv(shader, GL_COMPILE_STATUS, &status);
-    if (GL_FALSE == status)
-    {
-        char buff[512] = {};
-        glGetShaderInfoLog(shader, 512, nullptr, buff);
-        xplayer_log_error("%s", buff);
-        glDeleteShader(shader);
-        shader = 0;
-    }
-
-    return shader;
-}
-
-bool CXPlayerRendererVideo::initShader(const XPLAYER_PIXEL_FORMAT_TYPE & format)
-{
-    bool succ = false;
-    // ¶¥µã×ÅÉ«Æ÷
-    GLuint vertex = compileShader(GL_VERTEX_SHADER, "shaders/xplayer_common.vs");
-    if (0 == vertex)
-        return false;
-
-    switch (format)
-    {
-    case XPLAYER_PIXEL_FORMAT_YUV420P:
-    {
-        succ = initShader("shaders/xplayer_yuv420p.fs", vertex, _program);
-        _locs[0] = glGetUniformLocation(_program, "xplayer_TextureY");
-        _locs[1] = glGetUniformLocation(_program, "xplayer_TextureU");
-        _locs[2] = glGetUniformLocation(_program, "xplayer_TextureV");
-    }
-    break;
-    case XPLAYER_PIXEL_FORMAT_YUY2:
-        succ = initShader("shaders/xplayer_yuy2.fs", vertex, _program);
-        break;
-    case XPLAYER_PIXEL_FORMAT_UYVY:
-        succ = initShader("shaders/xplayer_uyvy.fs", vertex, _program);
-        break;
-    case XPLAYER_PIXEL_FORMAT_YVYU:
-        succ = initShader("shaders/xplayer_yvyu.fs", vertex, _program);
-        break;
-    case XPLAYER_PIXEL_FORMAT_YUV420P10:
-        succ = initShader("shaders/xplayer_yuv420p10.fs", vertex, _program);
-        break;
-    case XPLAYER_PIXEL_FORMAT_NV12:
-    {
-        succ = initShader("shaders/xplayer_nv12.fs", vertex, _program);
-        _locs[0] = glGetUniformLocation(_program, "xplayer_TextureY");
-        _locs[1] = glGetUniformLocation(_program, "xplayer_TextureUV");
-    }
-    break;
-    case XPLAYER_PIXEL_FORMAT_NV21:
-        succ = initShader("shaders/xplayer_nv21.fs", vertex, _program);
-        break;
-    case XPLAYER_PIXEL_FORMAT_P010:
-    {
-        succ = initShader("shaders/xplayer_p010.fs", vertex, _program);
-        _locs[0] = glGetUniformLocation(_program, "xplayer_TextureY");
-        _locs[1] = glGetUniformLocation(_program, "xplayer_TextureUV");
-    }
-    break;
-    default:
-        break;
-    }
-
-    glDeleteShader(vertex);
-
-    return succ;
-}
-
 void CXPlayerRendererVideo::uninitShader()
 {
     if (0 != _program)
     {
-        glDeleteProgram(_program);
+        _gl->glDeleteProgram(_program);
         _program = 0;
     }
 
     memset(_locs, -1, sizeof(_locs));
 }
 
-bool CXPlayerRendererVideo::initShader(const std::string & path, GLuint vertex, GLuint & program, const bool & flag)
-{
-    bool succ = false;
-    GLint status = 0;
-
-    // Æ¬¶Î×ÅÉ«Æ÷
-    GLuint fragment = 0;
-
-    // ´´½¨Æ¬¶Î×ÅÉ«Æ÷
-    fragment = compileShader(GL_FRAGMENT_SHADER, path);
-    if (0 == fragment)
-        goto end;
-
-    if (!flag)
-    {
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    }
-
-    // Á´½Ó×ÅÉ«Æ÷³ÌÐò
-    program = glCreateProgram();
-    glAttachShader(program, vertex);
-    glAttachShader(program, fragment);
-    if (flag)
-    {
-        glBindAttribLocation(program, _vertex_loc, "xplayer_Position");
-        glBindAttribLocation(program, _texture_loc, "xplayer_TextureIn");
-    }
-    glLinkProgram(program);
-
-    // ¼ì²éÁ´½Ó´íÎó
-    glGetProgramiv(program, GL_LINK_STATUS, &status);
-    if (GL_FALSE == status)
-    {
-        char buff[512] = {};
-        glGetProgramInfoLog(program, 512, nullptr, buff);
-        xplayer_log_error("%s", buff);
-        goto end;
-    }
-
-    succ = true;
-
-end:
-    if (0 != fragment)
-    {
-        glDeleteShader(fragment);
-        fragment = 0;
-    }
-    if (0 != program && !succ)
-    {
-        glDeleteProgram(program);
-        program = 0;
-    }
-
-    return succ;
-}
-
-bool CXPlayerRendererVideo::initTextures(const XPLAYER_PIXEL_FORMAT_TYPE & format, const bool & flag)
-{
-    auto found = _policies.find(format);
-    if (_policies.end() == found)
-    {
-        xplayer_log_warn("Unsupported pixel format %d", format);
-        return false;
-    }
-
-    int cnt = (*found).second.plane_cnt;
-    _textures.resize(cnt);
-    glGenTextures(cnt, _textures.data());
-    for (int i = 0; i < cnt; ++i)
-    {
-        glBindTexture(GL_TEXTURE_2D, _textures[i]);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glBindTexture(GL_TEXTURE_2D, 0);
-    }
-
-    return true;
-}
-
-void CXPlayerRendererVideo::uninitTextures(const bool & flag)
-{
-    for (auto & val : _textures)
-    {
-        glDeleteTextures(1, &val);
-        val = 0;
-    }
-    _textures.clear();
-}
-
 void CXPlayerRendererVideo::initVertices()
 {
-    // ÉèÖÃ¶¥µãÊý¾Ý
+    // è®¾ç½®é¡¶ç‚¹æ•°æ®
     const float vertices[] =
     {
-        // Î»ÖÃ              // ÎÆÀí×ø±ê
+        // ä½ç½®              // çº¹ç†åæ ‡
         -1.0f, -1.0f, 0.0f, 0.0f, 1.0f,
          1.0f, -1.0f, 0.0f, 1.0f, 1.0f,
         -1.0f,  1.0f, 0.0f, 0.0f, 0.0f,
@@ -336,47 +237,47 @@ void CXPlayerRendererVideo::initVertices()
         1, 2, 3
     };
 
-    glGenVertexArrays(1, &_vao);
-    glGenBuffers(1, &_vbo);
-    glGenBuffers(1, &_ebo);
+    _gl->glGenVertexArrays(1, &_vao);
+    _gl->glGenBuffers(1, &_vbo);
+    _gl->glGenBuffers(1, &_ebo);
 
-    glBindVertexArray(_vao);
+    _gl->glBindVertexArray(_vao);
 
-    glBindBuffer(GL_ARRAY_BUFFER, _vbo);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+    _gl->glBindBuffer(GL_ARRAY_BUFFER, _vbo);
+    _gl->glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
 
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _ebo);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+    _gl->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _ebo);
+    _gl->glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
 
-    // Î»ÖÃÊôÐÔ (location = 0)
-    glVertexAttribPointer(_vertex_loc, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void *)0);
-    glEnableVertexAttribArray(_vertex_loc);
+    // ä½ç½®å±žæ€§ (location = 0)
+    _gl->glVertexAttribPointer(_vertex_loc, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void *)0);
+    _gl->glEnableVertexAttribArray(_vertex_loc);
 
-    // ÎÆÀí×ø±êÊôÐÔ (location = 1)
-    glVertexAttribPointer(_texture_loc, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void *)(3 * sizeof(float)));
-    glEnableVertexAttribArray(_texture_loc);
+    // çº¹ç†åæ ‡å±žæ€§ (location = 1)
+    _gl->glVertexAttribPointer(_texture_loc, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void *)(3 * sizeof(float)));
+    _gl->glEnableVertexAttribArray(_texture_loc);
 
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-    glBindVertexArray(0);
+    _gl->glBindBuffer(GL_ARRAY_BUFFER, 0);
+    _gl->glBindVertexArray(0);
 }
 
 void CXPlayerRendererVideo::uninitVertices()
 {
     if (0 != _vao)
     {
-        glDeleteVertexArrays(1, &_vao);
+        _gl->glDeleteVertexArrays(1, &_vao);
         _vao = 0;
     }
 
     if (0 != _vbo)
     {
-        glDeleteBuffers(1, &_vbo);
+        _gl->glDeleteBuffers(1, &_vbo);
         _vbo = 0;
     }
 
     if (0 != _ebo)
     {
-        glDeleteBuffers(1, &_ebo);
+        _gl->glDeleteBuffers(1, &_ebo);
         _ebo = 0;
     }
 }

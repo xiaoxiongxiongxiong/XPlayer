@@ -10,6 +10,8 @@
 
 #define XPLAYER_OPENGL_FRAME_CACHE 3
 
+class CXPlayerRendererVideo;
+
 class CXPlayerOpenGLCache
 {
 public:
@@ -54,17 +56,6 @@ protected:
     void resizeGL(int w, int h) override;
 
 private:
-    // 保存图像数据
-    bool cacheYUV420P(const int & index, uint8_t * data[8], int linesize[8]);
-    bool cacheYUY2(const int & index, uint8_t * data[8], int linesize[8]);
-    bool cacheUYVY(const int & index, uint8_t * data[8], int linesize[8]);
-    bool cacheYVYU(const int & index, uint8_t * data[8], int linesize[8]);
-    bool cacheYUV420P10(const int & index, uint8_t * data[8], int linesize[8]);
-    bool cacheNV12(const int & index, uint8_t * data[8], int linesize[8]);
-    bool cacheNV21(const int & index, uint8_t * data[8], int linesize[8]);
-    bool cacheP010(const int & index, uint8_t * data[8], int linesize[8]);
-
-private:
     // 字体路径
     std::string _font_path;
     // 字体大小
@@ -93,4 +84,6 @@ private:
 
     // 像素格式
     std::atomic<XPLAYER_PIXEL_FORMAT_TYPE> _format = {};
+
+    std::unique_ptr<CXPlayerRendererVideo> _renderer;
 };
