@@ -1,15 +1,15 @@
-#ifndef __XPLAYER_RENDERER_TEXT_H__
+﻿#ifndef __XPLAYER_RENDERER_TEXT_H__
 #define __XPLAYER_RENDERER_TEXT_H__
 
 #include "xplayer_definitions.h"
-#include <QOpenGLFunctions_3_0>
 
+class QOpenGLFunctions_3_0;
 typedef struct TTF_Font TTF_Font;
 
-class CXPlayerRendererText : protected QOpenGLFunctions_3_0
+class CXPlayerRendererText
 {
 public:
-	CXPlayerRendererText() = default;
+	CXPlayerRendererText(QOpenGLFunctions_3_0 * gl);
 	~CXPlayerRendererText() = default;
 
     // 打开
@@ -17,14 +17,19 @@ public:
     // 关闭
     void close();
 
-    // 画
-    bool draw(const std::string & str, const xplayer_color_t & color);
+    // 渲染
+    bool render(int width, int height, const std::string & str, const xplayer_color_t & color);
 
 private:
+    bool initFont(const std::string & path, int size);
+    bool initGL();
+
     void initVertices();
     void deinitVertices();
 
 private:
+    QOpenGLFunctions_3_0 * _gl = nullptr;
+
     // 字体路径
     std::string _path;
     // 字体大小
@@ -35,14 +40,16 @@ private:
     TTF_Font * _ctx = nullptr;
 
     // 字体
-    GLuint _texture = 0;
-    GLuint _program = 0;
-    GLuint _vao = 0;
-    GLuint _vbo = 0;
-    GLuint _ebo = 0;
+    uint32_t _texture = 0;
+    uint32_t _program = 0;
+    uint32_t _vao = 0;
+    uint32_t _vbo = 0;
+    uint32_t _ebo = 0;
 
-    GLuint _vertex_loc = 0;
-    GLuint _texture_loc = 1;
+    int32_t _vertex_loc = 0;
+    int32_t _texture_loc = 1;
+    int32_t _loc_text = 0;
+    int32_t _loc_color = 0;
 };
 
 #endif
