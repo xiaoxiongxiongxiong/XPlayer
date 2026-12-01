@@ -158,18 +158,15 @@ bool CXPlayerStream::send(AVPacket & pkt, int64_t ver, const bool & over)
     return true;
 }
 
-bool CXPlayerStream::recv(AVFrame & frm, bool & got, bool & over)
+bool CXPlayerStream::recv(std::shared_ptr<AVFrame> & frm, bool & got, bool & over)
 {
-    AVFrame * tmp = nullptr;
-    if (!_frms.pop(tmp))
+    if (!_frms.pop(frm))
     {
         got = false;
         over = _demux_over.load();
         return true;
     }
 
-    av_frame_ref(&frm, tmp);
-    av_frame_free(&tmp);
     got = true;
     over = false;
 
@@ -526,7 +523,10 @@ bool CXPlayerStream::processVideoFrame(const AVFrame & src)
         return false;
     }
 
-    AVFrame * frm = av_frame_alloc();
+    std::shared_ptr<AVFrame> frm(av_frame_alloc(), [](AVFrame * f)
+    {
+        if (f) av_frame_free(&f);
+    });
     if (nullptr == frm)
     {
         xplayer_log_warn("No enough memory");
@@ -536,23 +536,17 @@ bool CXPlayerStream::processVideoFrame(const AVFrame & src)
     frm->width = src.width;
     frm->height = src.height;
     frm->format = xpu_x2f(_pix_format.load());
-    int ret = av_frame_copy_props(frm, &src);
+    int ret = av_frame_copy_props(frm.get(), &src);
     if (0 != ret)
     {
-        char buff[AV_ERROR_MAX_STRING_SIZE] = {};
-        av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xplayer_log_warn("%s", buff);
-        av_frame_free(&frm);
+        xplayer_log_warn("%s", xpu_ffmpeg_error(ret).c_str());
         return false;
     }
 
-    ret = av_frame_get_buffer(frm, 1);
+    ret = av_frame_get_buffer(frm.get(), 1);
     if (0 != ret)
     {
-        char buff[AV_ERROR_MAX_STRING_SIZE] = {};
-        av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xplayer_log_warn("%s", buff);
-        av_frame_free(&frm);
+        xplayer_log_warn("%s", xpu_ffmpeg_error(ret).c_str());
         return false;
     }
 
@@ -577,7 +571,7 @@ bool CXPlayerStream::processAudioFrame(const AVFrame & src)
 
     if (1.0 == _speed.load())
     {
-        auto * frm = makeAudioFrame(src, data, len);
+        auto frm = makeAudioFrame(src, data, len);
         if (nullptr == frm)
             return false;
 
@@ -606,7 +600,7 @@ bool CXPlayerStream::processAudioFrame(const AVFrame & src)
         if (_cache.size() < len)
             continue;
 
-        auto * frm = makeAudioFrame(src, _cache.data(), len);
+        auto frm = makeAudioFrame(src, _cache.data(), len);
         if (nullptr == frm)
             return false;
 
@@ -617,9 +611,12 @@ bool CXPlayerStream::processAudioFrame(const AVFrame & src)
     return true;
 }
 
-AVFrame * CXPlayerStream::makeAudioFrame(const AVFrame & src, const uint8_t * data, int len)
+std::shared_ptr<AVFrame> CXPlayerStream::makeAudioFrame(const AVFrame & src, const uint8_t * data, int len)
 {
-    AVFrame * frm = av_frame_alloc();
+    std::shared_ptr<AVFrame> frm(av_frame_alloc(), [](AVFrame * f)
+    {
+        if (f) av_frame_free(&f);
+    });
     if (nullptr == frm)
     {
         xplayer_log_warn("No enough memory");
@@ -630,23 +627,21 @@ AVFrame * CXPlayerStream::makeAudioFrame(const AVFrame & src, const uint8_t * da
     av_channel_layout_from_string(&frm->ch_layout, "stereo");
     frm->sample_rate = src.sample_rate;
     frm->nb_samples = src.nb_samples;
-    int ret = av_frame_copy_props(frm, &src);
+    int ret = av_frame_copy_props(frm.get(), &src);
     if (0 != ret)
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
         xplayer_log_warn("%s", buff);
-        av_frame_free(&frm);
         return nullptr;
     }
 
-    ret = av_frame_get_buffer(frm, 0);
+    ret = av_frame_get_buffer(frm.get(), 0);
     if (0 != ret)
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
         xplayer_log_warn("%s", buff);
-        av_frame_free(&frm);
         return nullptr;
     }
 
@@ -663,12 +658,6 @@ void CXPlayerStream::reset()
     {
         auto & pkt = tmp.second;
         av_packet_unref(&pkt);
-    }
-    
-    AVFrame * frm = nullptr;
-    while (_frms.pop(frm))
-    {
-        av_frame_free(&frm);
     }
 
     _pkts.clear();

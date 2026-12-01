@@ -38,7 +38,7 @@ public:
     // 发包
     bool send(AVPacket & pkt, int64_t ver, const bool & over = false);
     // 收帧
-    bool recv(AVFrame & frm, bool & got, bool & over);
+    bool recv(std::shared_ptr<AVFrame> & frm, bool & got, bool & over);
 
     // 清空缓冲区和解码器内部缓冲
     void clear();
@@ -96,7 +96,7 @@ private:
     bool processAudioFrame(const AVFrame & src);
 
     // 构造音频帧
-    AVFrame * makeAudioFrame(const AVFrame & src, const uint8_t * data, int len);
+    std::shared_ptr<AVFrame> makeAudioFrame(const AVFrame & src, const uint8_t * data, int len);
 
     // 重置
     void reset();
@@ -154,7 +154,7 @@ private:
     // 缓冲帧个数
     int _max_frms = 5;
     // 解码后数据
-    CXPlayerQueue<AVFrame *> _frms;
+    CXPlayerQueue<std::shared_ptr<AVFrame>> _frms;
 
     // 运行标记
     std::atomic_bool _running = { false };
