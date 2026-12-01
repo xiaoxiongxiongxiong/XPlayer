@@ -55,11 +55,11 @@ void FontWidget::onSliderValueChanged(int value)
     CXPlayerConfig::uniqueInstance().set<xplayer_font_color_t>(color);
     CXPlayerConfig::uniqueInstance().set<xplayer_font_size_t>(size);
 
-    if (m_ptrContext)
-    {
-        m_ptrContext->setFontSize(size);
-        m_ptrContext->setFontColor(color);
-    }
+    //if (m_ptrContext)
+    //{
+    //    m_ptrContext->setFontSize(size);
+    //    m_ptrContext->setFontColor(color);
+    //}
 }
 
 void FontWidget::onComboxSelected(int index)

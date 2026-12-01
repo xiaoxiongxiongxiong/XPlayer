@@ -1,8 +1,11 @@
 ﻿#include "ScreenWidget.h"
 
+#include <QOpenGLVersionFunctionsFactory>
+
 #include "xplayer_utils.h"
 #include "xplayer_log.h"
 #include "xplayer_renderer_video.h"
+#include "xplayer_renderer_text.h"
 
 CScreenWidget::CScreenWidget(QWidget * parent)
     : QOpenGLWidget(parent)
@@ -14,24 +17,13 @@ CScreenWidget::~CScreenWidget()
 {
     makeCurrent();
 
-    _renderer->deinit();
+    _video_renderer->deinit();
 
     doneCurrent();
 }
 
-bool CScreenWidget::supportedPixelFormat(std::vector<XPLAYER_PIXEL_FORMAT_TYPE> & formats)
+bool CScreenWidget::isFormatSupported(XPLAYER_PIXEL_FORMAT_TYPE formats) const
 {
-    formats.clear();
-
-    formats.push_back(XPLAYER_PIXEL_FORMAT_YUV420P);
-    formats.push_back(XPLAYER_PIXEL_FORMAT_YUY2);
-    formats.push_back(XPLAYER_PIXEL_FORMAT_UYVY);
-    formats.push_back(XPLAYER_PIXEL_FORMAT_YVYU);
-    formats.push_back(XPLAYER_PIXEL_FORMAT_YUV420P10);
-    formats.push_back(XPLAYER_PIXEL_FORMAT_NV12);
-    formats.push_back(XPLAYER_PIXEL_FORMAT_NV21);
-    formats.push_back(XPLAYER_PIXEL_FORMAT_P010);
-
     return true;
 }
 
@@ -48,38 +40,6 @@ void CScreenWidget::setFontSize(int size)
 void CScreenWidget::setFontColor(const xplayer_color_t & color)
 {
     _font_color = color;
-
-    _color.setX(static_cast<float>(color.red) / 255.f);
-    _color.setY(static_cast<float>(color.green) / 255.f);
-    _color.setZ(static_cast<float>(color.blue) / 255.f);
-    _color.setW(static_cast<float>(color.alpha) / 255.f);
-}
-
-bool CScreenWidget::renderer(int width, int height, XPLAYER_PIXEL_FORMAT_TYPE format,
-                             uint8_t * data[8], int linesize[8], const std::string & str)
-{
-    //auto found = _opts.find(format);
-    //if (_opts.end() == found)
-    //{
-    //    _err = xpu_format_string("Unsupported format %d", format);
-    //    return false;
-    //}
-
-    //const auto index = _write_index.load();
-    //_cache[index]._width = width;
-    //_cache[index]._height = height;
-    //_cache[index]._format = format;
-    //if (!(*found).second.cache(index, data, linesize))
-    //    return false;
-    //_cache[index]._data[3] = QByteArray(str.c_str(), str.size());
-
-    //_write_index.store((index + 1) % XPLAYER_OPENGL_FRAME_CACHE);
-
-    //_write_times++;
-
-    //update();
-
-    return true;
 }
 
 void CScreenWidget::clear()
@@ -98,12 +58,21 @@ void CScreenWidget::initializeGL()
 
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 
-    _renderer->init(_format.load());
+    auto * glf = QOpenGLVersionFunctionsFactory::get<QOpenGLFunctions_3_0>(context());
+    if (glf)
+    {
+        _video_renderer = std::make_unique<CXPlayerRendererVideo>(glf);
+        _text_renderer = std::make_unique<CXPlayerRendererText>(glf);
+    }
+
+    _video_renderer->init(_format.load());
+    _text_renderer->open(_font_path, _font_size);
 }
 
 void CScreenWidget::paintGL()
 {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    update();
 }
 
 void CScreenWidget::resizeGL(int w, int h)

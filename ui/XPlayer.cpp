@@ -77,12 +77,6 @@ XPlayer::XPlayer(QWidget * parent)
 
 XPlayer::~XPlayer()
 {
-    if (nullptr != m_grpVideoRenderers)
-    {
-        delete m_grpVideoRenderers;
-        m_grpVideoRenderers = nullptr;
-    }
-
     if (nullptr != m_grpVideoTracks)
     {
         delete m_grpVideoTracks;
@@ -555,16 +549,6 @@ void XPlayer::onLstDbclickedRecord(QListWidgetItem * item)
     play(path.toStdString());
 }
 
-void XPlayer::onVideoRendererTriggered(QAction * action)
-{
-    if (nullptr == action)
-        return;
-
-    auto mode = static_cast<XPLAYER_VIDEO_RENDERER_TYPE>(action->data().toInt());
-    if (m_ptrContext)
-        m_ptrContext->selectVideoRenderer(mode);
-}
-
 void XPlayer::onVideoTracksTriggered(QAction * action)
 {
     if (nullptr == action)
@@ -645,24 +629,6 @@ void XPlayer::initVideoMenuBar()
     decoder = decoders->addAction(QStringLiteral("Software"));
     decoder->setCheckable(true);
     m_grpVideoDecoders->addAction(decoder);
-
-    // 视频渲染器
-    m_grpVideoRenderers = new QActionGroup(this);
-    m_grpVideoRenderers->setExclusive(true);
-    connect(m_grpVideoRenderers, &QActionGroup::triggered, this, &XPlayer::onVideoRendererTriggered);
-
-    auto * renderers = mnu->addMenu(QStringLiteral("渲染器"));
-    auto * renderer = renderers->addAction(QStringLiteral("SDL2"));
-    renderer->setCheckable(true);
-    renderer->setChecked(true);
-    renderer->setData(QVariant::fromValue((int)XPLAYER_VIDEO_RENDERER_SDL2));
-    m_grpVideoRenderers->addAction(renderer);
-
-    renderer = renderers->addAction(QStringLiteral("OpenGL"));
-    renderer->setCheckable(true);
-    renderer->setChecked(false);
-    renderer->setData(QVariant::fromValue((int)XPLAYER_VIDEO_RENDERER_OPENGL));
-    m_grpVideoRenderers->addAction(renderer);
 
     // 视频轨道
     m_grpVideoTracks = new QActionGroup(this);
@@ -882,9 +848,9 @@ void XPlayer::play(const std::string & url)
 {
     m_ptrContext = std::make_shared<CXPlayerSource>();
 
-    m_ptrContext->setFontPath(CXPlayerConfig::uniqueInstance().get<xplayer_font_path_t>());
-    m_ptrContext->setFontSize(CXPlayerConfig::uniqueInstance().get<xplayer_font_size_t>());
-    m_ptrContext->setFontColor(CXPlayerConfig::uniqueInstance().get<xplayer_font_color_t>());
+    ui.m_wndScreen->setFontPath(CXPlayerConfig::uniqueInstance().get<xplayer_font_path_t>());
+    ui.m_wndScreen->setFontSize(CXPlayerConfig::uniqueInstance().get<xplayer_font_size_t>());
+    ui.m_wndScreen->setFontColor(CXPlayerConfig::uniqueInstance().get<xplayer_font_color_t>());
     m_ptrContext->setVolume(CXPlayerConfig::uniqueInstance().get<xplayer_audio_volume_t>());
 
     if (!m_ptrContext->open(url))

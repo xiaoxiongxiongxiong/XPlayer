@@ -2,15 +2,14 @@
 
 #include <QOpenGLWidget>
 #include <QOpenGLFunctions_3_0>
-#include <QOpenGLShaderProgram>
-#include <QOpenGLContext>
-#include <QVector4D>
 
 #include "xplayer_definitions.h"
 
 #define XPLAYER_OPENGL_FRAME_CACHE 3
 
+typedef struct AVStream AVStream;
 class CXPlayerRendererVideo;
+class CXPlayerRendererText;
 
 class CXPlayerOpenGLCache
 {
@@ -29,7 +28,7 @@ public:
 	~CScreenWidget();
 
     // 是否支持对应像素格式
-    bool supportedPixelFormat(std::vector<XPLAYER_PIXEL_FORMAT_TYPE> & formats);
+    bool isFormatSupported(XPLAYER_PIXEL_FORMAT_TYPE formats) const;
 
     // 设置字体路径
     void setFontPath(const std::string & path);
@@ -37,10 +36,6 @@ public:
     void setFontSize(int size);
     // 设置字体颜色
     void setFontColor(const xplayer_color_t & color);
-
-    // 渲染
-    bool renderer(int width, int height, XPLAYER_PIXEL_FORMAT_TYPE format, 
-                  uint8_t * data[8], int linesize[8], const std::string & str = "");
 
     // 清空画面
     void clear();
@@ -74,16 +69,14 @@ private:
     // 读次数
     std::atomic_int _read_times = { 0 };
 
-    GLuint _vertex_loc = 0;
-    GLuint _texture_loc = 1;
-
-    QVector4D _color;
-
     // 错误信息
     std::string _err;
 
     // 像素格式
     std::atomic<XPLAYER_PIXEL_FORMAT_TYPE> _format = {};
 
-    std::unique_ptr<CXPlayerRendererVideo> _renderer;
+    // 视频渲染器
+    std::unique_ptr<CXPlayerRendererVideo> _video_renderer;
+    // 字体渲染器
+    std::unique_ptr<CXPlayerRendererText> _text_renderer;
 };

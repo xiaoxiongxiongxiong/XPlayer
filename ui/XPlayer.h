@@ -59,7 +59,6 @@ private slots:
     void onVolumeButtonEnter();
     void onVolumeChanged(int vol);
     void onLstDbclickedRecord(QListWidgetItem * item);
-    void onVideoRendererTriggered(QAction * action);
     void onVideoTracksTriggered(QAction * action);
     void onAudioTracksTriggered(QAction * action);
 
@@ -121,7 +120,6 @@ private:
     // 视频
     QMenu * m_pmnuVideoTracks = nullptr;
     QActionGroup * m_grpVideoDecoders = nullptr;
-    QActionGroup * m_grpVideoRenderers = nullptr;
 
     // 音频
     QMenu * m_pmnuAudioTracks = nullptr;
