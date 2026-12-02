@@ -45,6 +45,9 @@ public:
     // 渲染
     bool render(int width, int height, XPLAYER_PIXEL_FORMAT_TYPE format, uint8_t * data[8], int linesize[8]);
 
+    // 支持的像素格式
+    void supportedPixelFormat(std::vector<XPLAYER_PIXEL_FORMAT_TYPE> & formats);
+
 private:
     void initPolicies();
 

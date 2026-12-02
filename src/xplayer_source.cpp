@@ -12,7 +12,6 @@ extern "C" {
 #include "xplayer_demuxer.h"
 #include "xplayer_renderer_audio.h"
 #include "xplayer_renderer_video.h"
-#include "xplayer_renderer_text.h"
 #include "xplayer_stream.h"
 
 // FFmpeg log回调函数
@@ -127,7 +126,6 @@ void CXPlayerSource::close()
     destroyStreams();
 
     uninitAudioRenderer();
-    uninitVideoRenderer();
 
     _ctx->close();
     _ctx.reset();
@@ -163,7 +161,7 @@ void CXPlayerSource::getStreamsInfo(std::vector<int> & ais, std::vector<int> & v
     }
 }
 
-bool CXPlayerSource::play(const void * wnd, int width, int height, const std::string & audio_device)
+bool CXPlayerSource::play(ICXPlayerListener * listener, const std::string & audio_device)
 {
     if (nullptr == _ctx)
     {
@@ -174,11 +172,9 @@ bool CXPlayerSource::play(const void * wnd, int width, int height, const std::st
     if (!initAudioRenderer(audio_device))
         return false;
 
-    if (!initVideoRenderer(wnd, width, height))
-        return false;
-
     std::vector<XPLAYER_PIXEL_FORMAT_TYPE> formats;
-    //_video_renderer->supportedPixelFormat(formats);
+    CXPlayerRendererVideo video_renderer(nullptr);
+    video_renderer.supportedPixelFormat(formats);
 
     for (const auto & si : _streams)
     {
@@ -189,20 +185,12 @@ bool CXPlayerSource::play(const void * wnd, int width, int height, const std::st
         }
     }
 
-    _wnd_width.store(width);
-    _wnd_height.store(height);
+    _listener = listener;
 
     _cond.notify_one();
     _state.store(XPLAYER_STATE_PLAYING);
 
     return true;
-}
-
-void CXPlayerSource::resize(int width, int height)
-{
-    _wnd_width.store(width);
-    _wnd_height.store(height);
-    _wnd_changed.store(true);
 }
 
 bool CXPlayerSource::pause(bool flag)
@@ -380,40 +368,6 @@ void CXPlayerSource::uninitAudioRenderer()
     }
 }
 
-bool CXPlayerSource::initVideoRenderer(const void * wnd, int width, int height)
-{
-    if (nullptr != _video_renderer)
-        return true;
-
-    //_video_renderer = CXPlayerVideoRendererFactory::create(_video_renderer_type.load(), wnd);
-    //if (nullptr == _video_renderer)
-    //{
-    //    xplayer_log_error("Create CXPlayerVideoRenderSDL instance failed");
-    //    return false;
-    //}
-
-    //_video_renderer->setFontSize(_font_size);
-    //_video_renderer->setFontPath(_font_path);
-    //_video_renderer->setFontColor(_font_color);
-    //if (!_video_renderer->create(wnd, width, height))
-    //{
-    //    xplayer_log_warn("Create video renderer failed for url %s", _name.c_str());
-    //    CXPlayerVideoRendererFactory::destroy(_video_renderer);
-    //    return false;
-    //}
-
-    return true;
-}
-
-void CXPlayerSource::uninitVideoRenderer()
-{
-    //if (_video_renderer)
-    //{
-    //    _video_renderer->destroy();
-    //    CXPlayerVideoRendererFactory::destroy(_video_renderer);
-    //}
-}
-
 void CXPlayerSource::readPacketsThr()
 {
     std::unique_lock<std::mutex> lck(_mtx);
@@ -560,7 +514,7 @@ void CXPlayerSource::videoPlayThr()
 {
     std::unique_lock lck(_video_mtx);
     _video_cond.wait(lck);
-    bool flag = false;
+    bool stream_change_flag = false;
     int stream_index = _video_stream_index.load();
 
     while (_is_running.load())
@@ -572,12 +526,13 @@ void CXPlayerSource::videoPlayThr()
 
         if (_video_stream_index.load() < 0)
         {
-            if (!flag)
+            if (!stream_change_flag)
             {
                 _streams[stream_index]->clear();
-                //_video_renderer->clear();
+                if (nullptr != _listener)
+                    _listener->onFrameDrop();
                 stream_index = _video_stream_index.load();
-                flag = true;
+                stream_change_flag = true;
             }
             continue;
         }
@@ -628,19 +583,16 @@ void CXPlayerSource::videoPlayThr()
         }
 
         if (delay_ms > 0)
-            std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
-
-        //if (_font_changed.load())
-        //{
-        //    _video_renderer->setFontSize(_font_size);
-        //    _video_renderer->setFontColor(_font_color);
-        //    _font_changed.store(false);
-        //}
+        {
+            // 少等待1ms，因为需要入队，然后再出队进行渲染，抵消操作消耗时间
+            std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms - 1));
+        }
 
         auto str = formatDetailString();
-        //_video_renderer->renderer(frm.width, frm.height, stream->getPixelFormat(), frm.data, frm.linesize, str);
+        if (nullptr != _listener)
+            _listener->onFrameReady(frm, str);
         _cur_frames++;
-        flag = false;
+        stream_change_flag = false;
         frm.reset();
     }
 

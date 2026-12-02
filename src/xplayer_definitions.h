@@ -2,6 +2,9 @@
 #define __XPLAYER_DEFINITIONS_H__
 
 #include <sstream>
+extern "C" {
+#include "libavutil/frame.h"
+}
 
 // 播放器状态
 typedef enum _XPLAYER_STATE

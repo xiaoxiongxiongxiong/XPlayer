@@ -9,12 +9,13 @@
 #include <vector>
 #include <unordered_map>
 #include <memory>
+
 #include "xplayer_definitions.h"
+#include "xplayer_listener.h"
 
 class CXPlayerDemuxImpl;
 class CXPlayerStream;
 class CXPlayerAudioRender;
-class CXPlayerRendererVideo;
 
 class CXPlayerSource final
 {
@@ -34,10 +35,7 @@ public:
     void getStreamsInfo(std::vector<int> & ais, std::vector<int> & vis);
 
     // 播放
-    bool play(const void * wnd, int width, int height, const std::string & audio_device = "");
-
-    // 调整窗口大小
-    void resize(int width, int height);
+    bool play(ICXPlayerListener * listener, const std::string & audio_device = "");
 
     // 暂停
     bool pause(bool flag);
@@ -73,11 +71,6 @@ private:
     bool initAudioRenderer(const std::string & device);
     // 销毁渲染器
     void uninitAudioRenderer();
-
-    // 初始化视频渲染器
-    bool initVideoRenderer(const void * wnd, int width, int height);
-    // 销毁视频渲染器
-    void uninitVideoRenderer();
 
     // 读包线程
     void readPacketsThr();
@@ -167,20 +160,13 @@ private:
     std::atomic_bool _video_play_over = { false };
     // 视频流索引
     std::atomic_int _video_stream_index = { -1 };
-    // 视频渲染器
-    CXPlayerRendererVideo * _video_renderer = nullptr;
+    // 待渲染视频帧队列
+    ICXPlayerListener * _listener = nullptr;
 
     // 上下文
     std::unique_ptr<CXPlayerDemuxImpl> _ctx = nullptr;
     // 流
     std::unordered_map<int, std::shared_ptr<CXPlayerStream>> _streams;
-
-    // 屏幕宽度
-    std::atomic_int _wnd_width = { 0 };
-    // 屏幕高度
-    std::atomic_int _wnd_height = { 0 };
-    // 屏幕发生改变
-    std::atomic_bool _wnd_changed = { false };
 
     // 文件名
     std::string _name;

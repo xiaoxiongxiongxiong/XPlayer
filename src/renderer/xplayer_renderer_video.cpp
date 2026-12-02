@@ -159,6 +159,15 @@ bool CXPlayerRendererVideo::render(int width, int height, XPLAYER_PIXEL_FORMAT_T
     return true;
 }
 
+void CXPlayerRendererVideo::supportedPixelFormat(std::vector<XPLAYER_PIXEL_FORMAT_TYPE> & formats)
+{
+    formats.clear();
+    for (const auto & pol : _policies)
+    {
+        formats.emplace_back(pol.first);
+    }
+}
+
 void CXPlayerRendererVideo::initPolicies()
 {
     // YUV420P

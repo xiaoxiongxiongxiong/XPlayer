@@ -4,31 +4,26 @@
 #include <QOpenGLFunctions_3_0>
 
 #include "xplayer_definitions.h"
+#include "xplayer_queue.h"
+#include "xplayer_listener.h"
 
 #define XPLAYER_OPENGL_FRAME_CACHE 3
 
-typedef struct AVStream AVStream;
 class CXPlayerRendererVideo;
 class CXPlayerRendererText;
 
-class CXPlayerOpenGLCache
+typedef struct _xplayer_frame_t
 {
-public:
-    int _width = 0;
-    int _height = 0;
-    XPLAYER_PIXEL_FORMAT_TYPE _format = XPLAYER_PIXEL_FORMAT_NONE;
-    QByteArray _data[4];
-};
+    std::string str;
+    std::shared_ptr<AVFrame> frm;
+} xplayer_frame_t;
 
-class CScreenWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_0
+class CScreenWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_0, public ICXPlayerListener
 {
 	Q_OBJECT
 public:
     explicit CScreenWidget(QWidget * parent = nullptr);
 	~CScreenWidget();
-
-    // 是否支持对应像素格式
-    bool isFormatSupported(XPLAYER_PIXEL_FORMAT_TYPE formats) const;
 
     // 设置字体路径
     void setFontPath(const std::string & path);
@@ -39,6 +34,10 @@ public:
 
     // 清空画面
     void clear();
+
+    void onFrameReady(const std::shared_ptr<AVFrame> & frm, const std::string & str) override;
+
+    void onFrameDrop() override;
 
 protected:
     // 1. 初始化 OpenGL 资源和状态（只调用一次）
@@ -58,20 +57,6 @@ private:
     // 字体颜色
     xplayer_color_t _font_color{};
 
-    // 缓冲
-    CXPlayerOpenGLCache _cache[XPLAYER_OPENGL_FRAME_CACHE];
-    // 写索引
-    std::atomic_int _write_index = { 0 };
-    // 读索引
-    std::atomic_int _read_index = { 0 };
-    // 写次数
-    std::atomic_int _write_times = { 0 };
-    // 读次数
-    std::atomic_int _read_times = { 0 };
-
-    // 错误信息
-    std::string _err;
-
     // 像素格式
     std::atomic<XPLAYER_PIXEL_FORMAT_TYPE> _format = {};
 
@@ -79,4 +64,6 @@ private:
     std::unique_ptr<CXPlayerRendererVideo> _video_renderer;
     // 字体渲染器
     std::unique_ptr<CXPlayerRendererText> _text_renderer;
+    // 待渲染数据队列
+    CXPlayerQueue<xplayer_frame_t> _frms;
 };

@@ -195,16 +195,6 @@ void XPlayer::mouseReleaseEvent(QMouseEvent * event)
     QMainWindow::mouseReleaseEvent(event);
 }
 
-void XPlayer::resizeEvent(QResizeEvent * event)
-{
-    if (m_ptrContext && XPLAYER_STATE_NONE != m_ptrContext->state())
-    {
-        int width = 0, height = 0;
-        getDisplaySize(width, height);
-        m_ptrContext->resize(width, height);
-    }
-}
-
 void XPlayer::timerEvent(QTimerEvent * event)
 {
     if (m_iTid == event->timerId() && m_ptrContext && XPLAYER_STATE_NONE != m_ptrContext->state())
@@ -923,7 +913,7 @@ void XPlayer::play(const std::string & url)
 
     auto speed = CXPlayerConfig::uniqueInstance().get<xplayer_speed_realtime_t>();
     m_ptrContext->setSpeed(speed);
-    if (!m_ptrContext->play(ui.m_wndScreen, width, height, device.toStdString()))
+    if (!m_ptrContext->play(ui.m_wndScreen, device.toStdString()))
     {
         QMessageBox::warning(this, QStringLiteral("警告"), QStringLiteral("播放失败！"));
         return;
@@ -1066,13 +1056,6 @@ void XPlayer::toggleFullScreen()
         this->show();
         this->activateWindow();
         m_blFullScreen = false;
-    }
-
-    if (m_ptrContext && XPLAYER_STATE_NONE != m_ptrContext->state())
-    {
-        int width = 0, height = 0;
-        getDisplaySize(width, height);
-        m_ptrContext->resize(width, height);
     }
 }
 

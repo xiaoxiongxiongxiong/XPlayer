@@ -6,11 +6,12 @@
 #include "xplayer_log.h"
 #include "xplayer_renderer_video.h"
 #include "xplayer_renderer_text.h"
+#include "xplayer_source.h"
 
 CScreenWidget::CScreenWidget(QWidget * parent)
     : QOpenGLWidget(parent)
 {
-    _format.store(XPLAYER_PIXEL_FORMAT_P010);
+    _format.store(XPLAYER_PIXEL_FORMAT_YUV420P);
 }
 
 CScreenWidget::~CScreenWidget()
@@ -20,11 +21,6 @@ CScreenWidget::~CScreenWidget()
     _video_renderer->deinit();
 
     doneCurrent();
-}
-
-bool CScreenWidget::isFormatSupported(XPLAYER_PIXEL_FORMAT_TYPE formats) const
-{
-    return true;
 }
 
 void CScreenWidget::setFontPath(const std::string & path)
@@ -44,11 +40,18 @@ void CScreenWidget::setFontColor(const xplayer_color_t & color)
 
 void CScreenWidget::clear()
 {
-    _write_index.store(0);
-    _read_index.store(0);
-    _write_times.store(0);
-    _read_times.store(0);
     update();
+}
+
+void CScreenWidget::onFrameReady(const std::shared_ptr<AVFrame> & frm, const std::string & str)
+{
+    _frms.push(xplayer_frame_t{ str, frm });
+    QMetaObject::invokeMethod(this, [this]() { this->update(); }, Qt::QueuedConnection);
+}
+
+void CScreenWidget::onFrameDrop()
+{
+    _frms.clear();
 }
 
 void CScreenWidget::initializeGL()
@@ -72,7 +75,16 @@ void CScreenWidget::initializeGL()
 void CScreenWidget::paintGL()
 {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    update();
+
+    if (_frms.empty())
+        return;
+
+    xplayer_frame_t frm{};
+    if (_frms.pop(frm))
+    {
+        _video_renderer->render(frm.frm->width, frm.frm->height, _format.load(), frm.frm->data, frm.frm->linesize);
+        frm.frm.reset();
+    }
 }
 
 void CScreenWidget::resizeGL(int w, int h)
