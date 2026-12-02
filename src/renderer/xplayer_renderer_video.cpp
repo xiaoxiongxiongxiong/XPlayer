@@ -9,6 +9,7 @@
 CXPlayerRendererVideo::CXPlayerRendererVideo(QOpenGLFunctions_3_0 * gl):
     _gl(gl)
 {
+    initPolicies();
 }
 
 bool CXPlayerRendererVideo::init(XPLAYER_PIXEL_FORMAT_TYPE format)
@@ -165,34 +166,34 @@ void CXPlayerRendererVideo::initPolicies()
     _policies[XPLAYER_PIXEL_FORMAT_YUV420P].fs_path = "shaders/xplayer_yuv420p.fs";
     _policies[XPLAYER_PIXEL_FORMAT_YUV420P].color_space_uniform = "xplayer_ColorSpace";
     _policies[XPLAYER_PIXEL_FORMAT_YUV420P].planes = {
-        { 1, 1, 1, 1, 1, GL_RED, GL_RED, "xplayer_TextureY" },
-        { 2, 2, 2, 2, 1, GL_RED, GL_RED, "xplayer_TextureU" },
-        { 2, 2, 2, 2, 1, GL_RED, GL_RED, "xplayer_TextureV" }
+        { 1, 1, 1, 1, GL_RED, GL_RED, 1, "xplayer_TextureY" },
+        { 2, 2, 2, 2, GL_RED, GL_RED, 1, "xplayer_TextureU" },
+        { 2, 2, 2, 2, GL_RED, GL_RED, 1, "xplayer_TextureV" }
     };
 
     // P010
     _policies[XPLAYER_PIXEL_FORMAT_P010].plane_cnt = 2;
     _policies[XPLAYER_PIXEL_FORMAT_P010].fs_path = "shaders/xplayer_p010.fs";
     _policies[XPLAYER_PIXEL_FORMAT_P010].planes = {
-        { 1, 1, 1, 1, 2, GL_LUMINANCE_ALPHA, GL_LUMINANCE_ALPHA, "xplayer_TextureY"  },
-        { 2, 2, 2, 2, 4, GL_RGBA,            GL_RGBA,            "xplayer_TextureUV" }
+        { 1, 1, 1, 1, GL_LUMINANCE_ALPHA, GL_LUMINANCE_ALPHA, 2, "xplayer_TextureY"  },
+        { 2, 2, 2, 2, GL_RGBA,            GL_RGBA,            4, "xplayer_TextureUV" }
     };
 
     // NV12
     _policies[XPLAYER_PIXEL_FORMAT_NV12].plane_cnt = 2;
     _policies[XPLAYER_PIXEL_FORMAT_NV12].fs_path = "shaders/xplayer_nv12.fs";
     _policies[XPLAYER_PIXEL_FORMAT_NV12].planes = {
-        { 1, 1, 1, 1, 1, GL_RED, GL_RED, "xplayer_TextureY"  },
-        { 2, 2, 2, 2, 2, GL_RG,  GL_RG,  "xplayer_TextureUV" }
+        { 1, 1, 1, 1, GL_RED, GL_RED, 1, "xplayer_TextureY"  },
+        { 2, 2, 2, 2, GL_RG,  GL_RG,  2, "xplayer_TextureUV" }
     };
 
     // YUV420P10
     _policies[XPLAYER_PIXEL_FORMAT_YUV420P10].plane_cnt = 3;
     _policies[XPLAYER_PIXEL_FORMAT_YUV420P10].fs_path = "shaders/xplayer_yuv420p10.fs";
     _policies[XPLAYER_PIXEL_FORMAT_YUV420P10].planes = {
-        { 1, 1, 1, 1, 2, GL_RED, GL_RED, "xplayer_TextureY" },
-        { 2, 2, 2, 2, 2, GL_RED, GL_RED, "xplayer_TextureU" },
-        { 2, 2, 2, 2, 2, GL_RED, GL_RED, "xplayer_TextureV" },
+        { 1, 1, 1, 1, GL_RED, GL_RED, 2, "xplayer_TextureY" },
+        { 2, 2, 2, 2, GL_RED, GL_RED, 2, "xplayer_TextureU" },
+        { 2, 2, 2, 2, GL_RED, GL_RED, 2, "xplayer_TextureV" },
     };
 
     auto packed = [&](XPLAYER_PIXEL_FORMAT_TYPE f, const char * fs)
@@ -200,7 +201,7 @@ void CXPlayerRendererVideo::initPolicies()
         _policies[f].plane_cnt = 1;
         _policies[f].fs_path = fs;
         _policies[f].planes = {
-            {1, 1, 1, 1, 2, GL_RG, GL_RG, "xplayer_Texture"}
+            {1, 1, 1, 1, GL_RG, GL_RG, 2, "xplayer_Texture"}
         };
     };
     packed(XPLAYER_PIXEL_FORMAT_YUY2, "shaders/xplayer_yuy2.fs");
