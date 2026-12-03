@@ -192,7 +192,7 @@ void CXPlayerStream::updateVersion(int64_t ver)
     _ver.store(ver);
 }
 
-bool CXPlayerStream::prepare(const std::vector<XPLAYER_PIXEL_FORMAT_TYPE> & formats)
+bool CXPlayerStream::prepare(const std::vector<AVPixelFormat> & formats)
 {
     _formats = formats;
 
@@ -227,11 +227,6 @@ int64_t CXPlayerStream::timestamp(int64_t timecode)
 int64_t CXPlayerStream::frameDuration()
 {
     return static_cast<int64_t>(1000.0 / av_q2d(_codecpar->framerate));
-}
-
-XPLAYER_PIXEL_FORMAT_TYPE CXPlayerStream::getPixelFormat()
-{
-    return _pix_format.load();
 }
 
 bool CXPlayerStream::createFilter()
@@ -311,14 +306,12 @@ bool CXPlayerStream::initRescaler(int format, int width, int height)
     }
 
     auto pix_fmt = static_cast<AVPixelFormat>(format);
-    auto tmp = xpu_f2x(format);
-    auto found = std::find(_formats.begin(), _formats.end(), tmp);
+    auto found = std::find(_formats.begin(), _formats.end(), pix_fmt);
     if (_formats.end() == found)
     {
-        tmp = _formats[0];
-        pix_fmt = static_cast<AVPixelFormat>(xpu_x2f(tmp));
+        pix_fmt = _formats[0];
     }
-    _pix_format.store(tmp);
+    _pix_format.store(pix_fmt);
 
     CXPlayerVideoInfo src(static_cast<AVPixelFormat>(format), width, height);
     CXPlayerVideoInfo dst(pix_fmt, width, height);
@@ -535,7 +528,7 @@ bool CXPlayerStream::processVideoFrame(const AVFrame & src)
 
     frm->width = src.width;
     frm->height = src.height;
-    frm->format = xpu_x2f(_pix_format.load());
+    frm->format = _pix_format.load();
     int ret = av_frame_copy_props(frm.get(), &src);
     if (0 != ret)
     {

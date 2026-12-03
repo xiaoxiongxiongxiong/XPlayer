@@ -172,7 +172,7 @@ bool CXPlayerSource::play(ICXPlayerListener * listener, const std::string & audi
     if (!initAudioRenderer(audio_device))
         return false;
 
-    std::vector<XPLAYER_PIXEL_FORMAT_TYPE> formats;
+    std::vector<AVPixelFormat> formats;
     CXPlayerRendererVideo video_renderer(nullptr);
     video_renderer.supportedPixelFormat(formats);
 

@@ -8,7 +8,6 @@
 #include <immintrin.h>
 
 extern "C" {
-#include "libavutil/pixfmt.h"
 #include "libavutil/error.h"
 }
 
@@ -241,78 +240,3 @@ int64_t xpu_time_ms()
     auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch());
     return g_time_base_ms + ms.count();
 }
-
-XPLAYER_PIXEL_FORMAT_TYPE xpu_f2x(int format)
-{
-    XPLAYER_PIXEL_FORMAT_TYPE type = XPLAYER_PIXEL_FORMAT_NONE;
-
-    switch (format)
-    {
-    case AV_PIX_FMT_YUV420P:
-        type = XPLAYER_PIXEL_FORMAT_YUV420P;
-        break;
-    case AV_PIX_FMT_YUYV422:
-        type = XPLAYER_PIXEL_FORMAT_YUY2;
-        break;
-    case AV_PIX_FMT_UYVY422:
-        type = XPLAYER_PIXEL_FORMAT_UYVY;
-        break;
-    case AV_PIX_FMT_YVYU422:
-        type = XPLAYER_PIXEL_FORMAT_YVYU;
-        break;
-    case AV_PIX_FMT_YUV420P10:
-        type = XPLAYER_PIXEL_FORMAT_YUV420P10;
-        break;
-    case AV_PIX_FMT_NV12:
-        type = XPLAYER_PIXEL_FORMAT_NV12;
-        break;
-    case AV_PIX_FMT_NV21:
-        type = XPLAYER_PIXEL_FORMAT_NV21;
-        break;
-    case AV_PIX_FMT_P010:
-        type = XPLAYER_PIXEL_FORMAT_P010;
-        break;
-    default:
-        break;
-    }
-
-    return type;
-}
-
-int xpu_x2f(XPLAYER_PIXEL_FORMAT_TYPE format)
-{
-    int type = AV_PIX_FMT_NONE;
-
-    switch (format)
-    {
-    case XPLAYER_PIXEL_FORMAT_YUV420P:
-        type = AV_PIX_FMT_YUV420P;
-        break;
-    case XPLAYER_PIXEL_FORMAT_YUY2:
-        type = AV_PIX_FMT_YUYV422;
-        break;
-    case XPLAYER_PIXEL_FORMAT_UYVY:
-        type = AV_PIX_FMT_UYVY422;
-        break;
-    case XPLAYER_PIXEL_FORMAT_YVYU:
-        type = AV_PIX_FMT_YVYU422;
-        break;
-    case XPLAYER_PIXEL_FORMAT_YUV420P10:
-        type = AV_PIX_FMT_YUV420P10;
-        break;
-    case XPLAYER_PIXEL_FORMAT_NV12:
-        type = AV_PIX_FMT_NV12;
-        break;
-    case XPLAYER_PIXEL_FORMAT_NV21:
-        type = AV_PIX_FMT_NV21;
-        break;
-    case XPLAYER_PIXEL_FORMAT_P010:
-        type = AV_PIX_FMT_P010;
-        break;
-    default:
-        break;
-    }
-
-    return type;
-}
-

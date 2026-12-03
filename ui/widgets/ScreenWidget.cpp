@@ -11,7 +11,7 @@
 CScreenWidget::CScreenWidget(QWidget * parent)
     : QOpenGLWidget(parent)
 {
-    _format.store(XPLAYER_PIXEL_FORMAT_YUV420P);
+    _format.store(AV_PIX_FMT_YUV420P);
 }
 
 CScreenWidget::~CScreenWidget()
@@ -52,6 +52,7 @@ void CScreenWidget::onFrameReady(const std::shared_ptr<AVFrame> & frm, const std
 void CScreenWidget::onFrameDrop()
 {
     _frms.clear();
+    QMetaObject::invokeMethod(this, [this]() { this->update(); }, Qt::QueuedConnection);
 }
 
 void CScreenWidget::initializeGL()
@@ -62,14 +63,28 @@ void CScreenWidget::initializeGL()
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 
     auto * glf = QOpenGLVersionFunctionsFactory::get<QOpenGLFunctions_3_0>(context());
-    if (glf)
+    if (nullptr == glf)
     {
-        _video_renderer = std::make_unique<CXPlayerRendererVideo>(glf);
-        _text_renderer = std::make_unique<CXPlayerRendererText>(glf);
+        xplayer_log_error("Get QOpenGLFunctions_3_0 context failed");
+        return;
     }
 
-    _video_renderer->init(_format.load());
-    _text_renderer->open(_font_path, _font_size);
+    _video_renderer = std::make_unique<CXPlayerRendererVideo>(glf);
+    if (!_video_renderer->init(_format.load()))
+    {
+        xplayer_log_warn("Init video renderer failed");
+        _video_renderer.reset();
+        _video_renderer = nullptr;
+        return;
+    }
+
+    _text_renderer = std::make_unique<CXPlayerRendererText>(glf);
+    if (!_text_renderer->open(_font_path, _font_size))
+    {
+        xplayer_log_warn("Init text renderer failed");
+        _text_renderer.reset();
+        _text_renderer = nullptr;
+    }
 }
 
 void CScreenWidget::paintGL()
@@ -80,9 +95,12 @@ void CScreenWidget::paintGL()
         return;
 
     xplayer_frame_t frm{};
-    if (_frms.pop(frm))
+    if (!_frms.pop(frm))
+        return;
+
+    if (_video_renderer)
     {
-        _video_renderer->render(frm.frm->width, frm.frm->height, _format.load(), frm.frm->data, frm.frm->linesize);
+        _video_renderer->render(frm.frm);
         frm.frm.reset();
     }
 }

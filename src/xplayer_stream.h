@@ -49,16 +49,13 @@ public:
     void updateVersion(int64_t ver);
 
     // 准备
-    bool prepare(const std::vector<XPLAYER_PIXEL_FORMAT_TYPE> & formats);
+    bool prepare(const std::vector<AVPixelFormat> & formats);
 
     // 时间戳
     int64_t timestamp(int64_t timecode);
 
     // 单帧时长
     int64_t frameDuration();
-
-    // 获取最终的像素格式
-    XPLAYER_PIXEL_FORMAT_TYPE getPixelFormat();
 
 private:
     // 创建过滤器
@@ -124,7 +121,7 @@ private:
     AVRational _timebase = { 0,1 };
 
     // 支持的像素格式集合
-    std::vector<XPLAYER_PIXEL_FORMAT_TYPE> _formats;
+    std::vector<AVPixelFormat> _formats;
 
     // 解码器
     ICXPlayerDecoder * _decoder = nullptr;
@@ -133,7 +130,7 @@ private:
     // 画幅转换器
     std::unique_ptr<CXPlayerVideoRescaler> _rescaler = nullptr;
     // 最终像素格式
-    std::atomic<XPLAYER_PIXEL_FORMAT_TYPE> _pix_format = { XPLAYER_PIXEL_FORMAT_NONE };
+    std::atomic<AVPixelFormat> _pix_format = { AV_PIX_FMT_NONE };
     // 重采样器
     std::unique_ptr<CXPlayerAudioResampler> _resampler = nullptr;
 

@@ -38,28 +38,29 @@ public:
 	~CXPlayerRendererVideo() = default;
 
     // 初始化
-    bool init(XPLAYER_PIXEL_FORMAT_TYPE format);
+    bool init(AVPixelFormat format);
     // 销毁
     void deinit();
 
     // 渲染
-    bool render(int width, int height, XPLAYER_PIXEL_FORMAT_TYPE format, uint8_t * data[8], int linesize[8]);
+    bool render(const std::shared_ptr<AVFrame> & frm);
 
     // 支持的像素格式
-    void supportedPixelFormat(std::vector<XPLAYER_PIXEL_FORMAT_TYPE> & formats);
+    void supportedPixelFormat(std::vector<AVPixelFormat> & formats);
 
 private:
     void initPolicies();
 
-    void uninitShader();
+    bool initShader(AVPixelFormat format);
+    void deinitShader();
 
     void initVertices();
-    void uninitVertices();
+    void deinitVertices();
 
 private:
     QOpenGLFunctions_3_0 * _gl = nullptr;
 
-    std::unordered_map<XPLAYER_PIXEL_FORMAT_TYPE, xplayer_policy_t> _policies;
+    std::unordered_map<AVPixelFormat, xplayer_policy_t> _policies;
 
     // 图像
     std::vector<uint32_t> _textures;
@@ -75,7 +76,7 @@ private:
     std::atomic_int _img_width = { 0 };
     std::atomic_int _img_height = { 0 };
     // 像素格式
-    std::atomic<XPLAYER_PIXEL_FORMAT_TYPE> _format = {};
+    std::atomic<AVPixelFormat> _format = {};
 };
 
 #endif

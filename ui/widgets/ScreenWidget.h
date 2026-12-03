@@ -58,7 +58,7 @@ private:
     xplayer_color_t _font_color{};
 
     // 像素格式
-    std::atomic<XPLAYER_PIXEL_FORMAT_TYPE> _format = {};
+    std::atomic<AVPixelFormat> _format = {};
 
     // 视频渲染器
     std::unique_ptr<CXPlayerRendererVideo> _video_renderer;

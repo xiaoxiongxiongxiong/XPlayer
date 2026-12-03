@@ -8,7 +8,6 @@
 typedef struct AVCodecParameters AVCodecParameters;
 typedef struct AVCodecContext AVCodecContext;
 typedef struct AVPacket AVPacket;
-typedef struct AVFrame AVFrame;
 
 class ICXPlayerDecoder
 {
