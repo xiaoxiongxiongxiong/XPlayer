@@ -103,6 +103,11 @@ void CScreenWidget::paintGL()
         _video_renderer->render(frm.frm);
         frm.frm.reset();
     }
+
+    if (_text_renderer)
+    {
+        _text_renderer->render(this->width(), this->height(), frm.str, _font_color);
+    }
 }
 
 void CScreenWidget::resizeGL(int w, int h)

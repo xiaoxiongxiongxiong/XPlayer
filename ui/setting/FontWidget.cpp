@@ -4,11 +4,11 @@
 #include <QFileInfo>
 #include <QMessageBox>
 
+#include "ScreenWidget.h"
 #include "xplayer_config.h"
-#include "xplayer_source.h"
 
-FontWidget::FontWidget(const std::shared_ptr<CXPlayerSource> & ctx, QWidget *parent)
-    : m_ptrContext(ctx),
+FontWidget::FontWidget(CScreenWidget * ctx, QWidget *parent)
+    : m_wndScreen(ctx),
     QDialog(parent)
 {
     ui.setupUi(this);
@@ -55,11 +55,11 @@ void FontWidget::onSliderValueChanged(int value)
     CXPlayerConfig::uniqueInstance().set<xplayer_font_color_t>(color);
     CXPlayerConfig::uniqueInstance().set<xplayer_font_size_t>(size);
 
-    //if (m_ptrContext)
-    //{
-    //    m_ptrContext->setFontSize(size);
-    //    m_ptrContext->setFontColor(color);
-    //}
+    if (nullptr != m_wndScreen)
+    {
+        m_wndScreen->setFontSize(size);
+        m_wndScreen->setFontColor(color);
+    }
 }
 
 void FontWidget::onComboxSelected(int index)

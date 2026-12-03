@@ -216,7 +216,7 @@ bool CXPlayerRendererText::initGL()
     _loc_text = _gl->glGetUniformLocation(_program, "xplayer_TextureStr");
     _loc_color = _gl->glGetUniformLocation(_program, "xplayer_FontColor");
 
-    std::vector<GLuint> textures = { _texture };
+    std::vector<GLuint> textures;
     if (!xgl::initTextures(_gl, textures, 1))
     {
         xplayer_log_warn("Init font texture failed");
@@ -224,6 +224,7 @@ bool CXPlayerRendererText::initGL()
         _program = 0;
         return false;
     }
+    _texture = textures[0];
 
     initVertices();
 

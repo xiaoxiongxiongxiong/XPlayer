@@ -399,7 +399,7 @@ void XPlayer::onBtnClickedLive()
 
 void XPlayer::onBtnClickedFont()
 {
-    FontWidget fw(m_ptrContext);
+    FontWidget fw(ui.m_wndScreen);
     fw.exec();
 }
 
@@ -1005,6 +1005,9 @@ bool XPlayer::loadConfig()
         strFontPath = path + QStringLiteral("/fonts/微软雅黑.ttc");
         CXPlayerConfig::uniqueInstance().set<xplayer_font_path_t>(strFontPath.toUtf8().toStdString());
     }
+    ui.m_wndScreen->setFontPath(strFontPath.toUtf8().toStdString());
+    ui.m_wndScreen->setFontColor(CXPlayerConfig::uniqueInstance().get<xplayer_font_color_t>());
+    ui.m_wndScreen->setFontSize(CXPlayerConfig::uniqueInstance().get<xplayer_font_size_t>());
 
     m_pVodWidget->loadRecord(strVodPath);
     m_pLiveWidget->loadRecord(strLivePath);
