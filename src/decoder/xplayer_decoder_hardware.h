@@ -27,9 +27,6 @@ public:
 
     XPLAYER_DECODER_TYPE getType() const override;
 
-    // 获取错误信息
-    const char * err() const override;
-
 private:
     bool probeDevice(const AVCodec * codec, enum AVHWDeviceType & type);
 

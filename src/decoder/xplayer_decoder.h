@@ -33,15 +33,9 @@ public:
     // 获取解码器类型
     virtual XPLAYER_DECODER_TYPE getType() const = 0;
 
-    // 获取错误信息
-    virtual const char * err() const = 0;
-
 protected:
     // 解码器实例
     AVCodecContext * _ctx = nullptr;
-
-    // 错误信息
-    std::string _err;
 };
 
 class CXPlayerDecoderFactory

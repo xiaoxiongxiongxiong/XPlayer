@@ -23,9 +23,6 @@ public:
     bool recv(AVFrame & frm, bool & got, bool & over) override;
 
     XPLAYER_DECODER_TYPE getType() const override;
-
-    // 获取错误信息
-    const char * err() const override;
 };
 
 #endif

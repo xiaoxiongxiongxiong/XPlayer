@@ -317,7 +317,7 @@ bool CXPlayerStream::initRescaler(int format, int width, int height)
     CXPlayerVideoInfo dst(pix_fmt, width, height);
     if (!_rescaler->create(src, dst))
     {
-        xplayer_log_warn("%s", _rescaler->err());
+        xplayer_log_warn("Create rescaler failed");
         _rescaler.reset();
         _rescaler = nullptr;
         return false;
@@ -360,7 +360,7 @@ bool CXPlayerStream::initResampler(const AVChannelLayout & layout, int format, i
     CXPlayerAudioInfo dst(dst_layout, AV_SAMPLE_FMT_S16, sample_rate);
     if (!_resampler->create(src, dst, _codecpar->frame_size))
     {
-        xplayer_log_warn("%s", _resampler->err());
+        xplayer_log_warn("Create resampler failed");
         _resampler.reset();
         _resampler = nullptr;
         return false;
@@ -462,7 +462,6 @@ void CXPlayerStream::decodeThr()
 
         if (!succ)
         {
-            xplayer_log_warn("%s", _decoder->err());
             _decode_error.store(true);
             break;
         }
@@ -484,7 +483,6 @@ void CXPlayerStream::decodeThr()
 
             if (!succ)
             {
-                xplayer_log_warn("%s", _decoder->err());
                 _decode_error.store(true);
                 break;
             }
@@ -512,7 +510,7 @@ bool CXPlayerStream::processVideoFrame(const AVFrame & src)
     int linesize[AV_NUM_DATA_POINTERS]{};
     if (!_rescaler->rescale(&src, data, linesize))
     {
-        xplayer_log_warn("%s", _rescaler->err());
+        xplayer_log_warn("rescale failed");
         return false;
     }
 
@@ -558,7 +556,7 @@ bool CXPlayerStream::processAudioFrame(const AVFrame & src)
     int len = 0;
     if (!_resampler->resample(&src, &data, &len))
     {
-        xplayer_log_warn("%s", _resampler->err());
+        xplayer_log_warn("resample failed");
         return false;
     }
 

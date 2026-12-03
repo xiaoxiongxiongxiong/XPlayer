@@ -6,6 +6,7 @@ extern "C" {
 }
 
 #include "utils/xplayer_utils.h"
+#include "utils/xplayer_log.h"
 #include "xplayer_decoder_software.h"
 #include "xplayer_decoder_hardware.h"
 
@@ -21,7 +22,7 @@ bool ICXPlayerDecoder::clear()
 {
     if (nullptr == _ctx)
     {
-        _err = xpu_format_string("Decoder not open yet");
+        xplayer_log_warn("Decoder not open yet");
         return false;
     }
 
@@ -34,16 +35,14 @@ bool ICXPlayerDecoder::send(const AVPacket * pkt)
 {
     if (nullptr == _ctx)
     {
-        _err = xpu_format_string("Decoder not open yet");
+        xplayer_log_warn("Decoder not open yet");
         return false;
     }
 
     int ret = avcodec_send_packet(_ctx, pkt);
     if (0 != ret)
     {
-        char buff[AV_ERROR_MAX_STRING_SIZE] = {};
-        av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        _err = xpu_format_string("%s", buff);
+        xplayer_log_error("%s", xpu_ffmpeg_error(ret).c_str());
         return false;
     }
 
@@ -54,7 +53,7 @@ bool ICXPlayerDecoder::recv(AVFrame & frm, bool & got, bool & over)
 {
     if (nullptr == _ctx)
     {
-        _err = xpu_format_string("Decoder not open yet");
+        xplayer_log_warn("Decoder not open yet");
         return false;
     }
 
@@ -71,9 +70,7 @@ bool ICXPlayerDecoder::recv(AVFrame & frm, bool & got, bool & over)
             over = true;
             return true;
         }
-        char buff[AV_ERROR_MAX_STRING_SIZE] = {};
-        av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        _err = xpu_format_string("%s", buff);
+        xplayer_log_error("%s", xpu_ffmpeg_error(ret).c_str());
         return false;
     }
 

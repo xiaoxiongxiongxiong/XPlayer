@@ -101,9 +101,7 @@ bool CXPlayerDecoderHardware::recv(AVFrame & frm, bool & got, bool & over)
         auto ret = av_hwframe_transfer_data(&frm, &tmp, 0);
         if (0 != ret)
         {
-            char buff[AV_ERROR_MAX_STRING_SIZE] = {};
-            av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-            _err = xpu_format_string("%s", buff);
+            xplayer_log_error("%s", xpu_ffmpeg_error(ret).c_str());
             got = false;
             av_frame_unref(&tmp);
             return false;
@@ -113,9 +111,7 @@ bool CXPlayerDecoderHardware::recv(AVFrame & frm, bool & got, bool & over)
         av_frame_unref(&tmp);
         if (0 != ret)
         {
-            char buff[AV_ERROR_MAX_STRING_SIZE] = {};
-            av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-            _err = xpu_format_string("%s", buff);
+            xplayer_log_error("%s", xpu_ffmpeg_error(ret).c_str());
             got = false;
             return false;
         }
@@ -127,11 +123,6 @@ bool CXPlayerDecoderHardware::recv(AVFrame & frm, bool & got, bool & over)
 XPLAYER_DECODER_TYPE CXPlayerDecoderHardware::getType() const
 {
     return XPLAYER_DECODER_HARDWARE;
-}
-
-const char * CXPlayerDecoderHardware::err() const
-{
-    return _err.c_str();
 }
 
 bool CXPlayerDecoderHardware::probeDevice(const AVCodec * codec, enum AVHWDeviceType & type)

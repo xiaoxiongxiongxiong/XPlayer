@@ -1,5 +1,7 @@
 ﻿#include "xplayer_video_rescaler.h"
+
 #include "utils/xplayer_utils.h"
+#include "utils/xplayer_log.h"
 
 CXPlayerVideoInfo::CXPlayerVideoInfo(enum AVPixelFormat fmt, int width, int height):
     _fmt(fmt),
@@ -26,28 +28,26 @@ bool CXPlayerVideoRescaler::create(const CXPlayerVideoInfo & src, const CXPlayer
 {
     if (_rescaler)
     {
-        _err = xpu_format_string("Already opened rescaler");
+        xplayer_log_warn("Already opened rescaler");
         return false;
     }
 
     // 判断像素格式是否支持
     if (!sws_isSupportedInput(src._fmt))
     {
-        _err = xpu_format_string("Input pixel:%d format is not supported", src._fmt);
+        xplayer_log_warn("Input pixel:%d format is not supported", src._fmt);
         return false;
     }
     if (!sws_isSupportedOutput(dst._fmt))
     {
-        _err = xpu_format_string("Output pixel:%d format is not supported.", dst._fmt);
+        xplayer_log_warn("Output pixel:%d format is not supported.", dst._fmt);
         return false;
     }
 
     int ret = av_image_alloc(_out_data, _out_linesize, dst._width, dst._height, dst._fmt, 64);
     if (ret <= 0)
     {
-        char buff[AV_ERROR_MAX_STRING_SIZE] = { 0 };
-        av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        _err = xpu_format_string("av_image_alloc failed, err:%s", buff);
+        xplayer_log_error("av_image_alloc failed, err: %s", xpu_ffmpeg_error(ret).c_str());
         return false;
     }
 
@@ -66,7 +66,7 @@ bool CXPlayerVideoRescaler::create(const CXPlayerVideoInfo & src, const CXPlayer
                                0, nullptr, nullptr, nullptr);
     if (nullptr == _rescaler)
     {
-        _err = xpu_format_string("sws_alloc_context failed!");
+        xplayer_log_error("sws_alloc_context failed!");
         av_freep(&_out_data[0]);
         memset(_out_data, 0, sizeof(_out_data));
         memset(_out_linesize, 0, sizeof(_out_linesize));
@@ -116,9 +116,7 @@ bool CXPlayerVideoRescaler::updateParameters(const CXPlayerVideoInfo & dst, cons
         int ret = av_image_alloc(_out_data, _out_linesize, dst._width, dst._height, dst._fmt, 64);
         if (ret <= 0)
         {
-            char buff[AV_ERROR_MAX_STRING_SIZE] = { 0 };
-            av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-            _err = xpu_format_string("av_image_alloc failed, err:%s", buff);
+            xplayer_log_error("av_image_alloc failed, err: %s", xpu_ffmpeg_error(ret).c_str());
             return false;
         }
     }
@@ -144,7 +142,7 @@ bool CXPlayerVideoRescaler::updateParameters(const CXPlayerVideoInfo & dst, cons
                                      0, nullptr, nullptr, nullptr);
     if (nullptr == _rescaler)
     {
-        _err = xpu_format_string("Cannot initialize the conversion context");
+        xplayer_log_error("Cannot initialize the conversion context");
         return false;
     }
 
@@ -157,13 +155,13 @@ bool CXPlayerVideoRescaler::rescale(const AVFrame * in_frm, uint8_t ** data, int
 {
     if (nullptr == in_frm || nullptr == in_frm->data[0] || 0 >= in_frm->linesize[0])
     {
-        _err = xpu_format_string("Input param is invalid");
+        xplayer_log_warn("Input param is invalid");
         return false;
     }
 
     if (nullptr == data || nullptr == linesize)
     {
-        _err = xpu_format_string("Output param is invalid");
+        xplayer_log_warn("Output param is invalid");
         return false;
     }
 
@@ -172,7 +170,7 @@ bool CXPlayerVideoRescaler::rescale(const AVFrame * in_frm, uint8_t ** data, int
         CXPlayerVideoInfo pvi(static_cast<AVPixelFormat>(in_frm->format), in_frm->width, in_frm->height);
         if (!updateParameters(pvi))
         {
-            _err = xpu_format_string("Input changed");
+            xplayer_log_warn("Input changed");
             return false;
         }
     }
@@ -190,14 +188,14 @@ bool CXPlayerVideoRescaler::rescale(const AVFrame * in_frm, uint8_t ** data, int
 
     if (nullptr == _rescaler)
     {
-        _err = xpu_format_string("rescaler is not open!");
+        xplayer_log_warn("rescaler is not open!");
         return false;
     }
 
     int ret = sws_scale(_rescaler, in_frm->data, in_frm->linesize, 0, _src._height, _out_data, _out_linesize);
     if (ret <= 0)
     {
-        _err = xpu_format_string("sws_scale failed!");
+        xplayer_log_error("sws_scale failed, err: %s", xpu_ffmpeg_error(ret).c_str());
         return false;
     }
 
@@ -210,16 +208,11 @@ bool CXPlayerVideoRescaler::rescale(const AVFrame * in_frm, uint8_t ** data, int
     return true;
 }
 
-const char * CXPlayerVideoRescaler::err() const
-{
-    return _err.c_str();
-}
-
 void CXPlayerVideoRescaler::copyFrame(AVFrame * dst_frm, const AVFrame * src_frm)
 {
     if (nullptr == src_frm || nullptr == dst_frm)
     {
-        _err = xpu_format_string("Input param is nullptr!");
+        xplayer_log_warn("Input param is nullptr!");
         return;
     }
 

@@ -5,6 +5,7 @@
 #include "SDL2/SDL_timer.h"
 
 #include "utils/xplayer_utils.h"
+#include "utils/xplayer_log.h"
 
 void CXPlayerAudioRender::devicesList(std::vector<std::string> & devices)
 {
@@ -27,7 +28,7 @@ bool CXPlayerAudioRender::create(int sample_rate, int channels, int frame_size, 
     _dev_id = SDL_OpenAudioDevice(tmp, 0, &spec, nullptr, 0);
     if (0 == _dev_id)
     {
-        _err = xpu_format_string("Failed to open audio: %s", SDL_GetError());
+        xplayer_log_error("Failed to open audio: %s", SDL_GetError());
         return false;
     }
 
@@ -66,7 +67,7 @@ bool CXPlayerAudioRender::renderer(uint8_t * data, int len)
 
     if (-1 == SDL_QueueAudio(_dev_id, cache.data(), static_cast<Uint32>(len)))
     {
-        _err = xpu_format_string("Failed to queue audio: %s", SDL_GetError());
+        xplayer_log_error("Failed to queue audio: %s", SDL_GetError());
         return false;
     }
 
@@ -79,9 +80,4 @@ bool CXPlayerAudioRender::renderer(uint8_t * data, int len)
     } while (bytes > len && _dev_id > 0u);
 
     return true;
-}
-
-const char * CXPlayerAudioRender::err() const
-{
-    return _err.c_str();
 }
