@@ -35,6 +35,8 @@ public:
     // 清空画面
     void clear();
 
+    void onDeviceReady(ID3D11Device * device) override;
+
     void onFrameReady(const std::shared_ptr<AVFrame> & frm, const std::string & str) override;
 
     void onFrameDrop() override;
@@ -59,6 +61,8 @@ private:
 
     // 像素格式
     std::atomic<AVPixelFormat> _format = {};
+
+    ID3D11Device * _device = nullptr;
 
     // 视频渲染器
     std::unique_ptr<CXPlayerRendererVideo> _video_renderer;

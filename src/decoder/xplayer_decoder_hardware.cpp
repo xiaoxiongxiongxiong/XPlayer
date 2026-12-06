@@ -1,9 +1,11 @@
 ﻿#include "xplayer_decoder_hardware.h"
 
+#include <d3d11.h>
 extern "C" {
 #include "libavcodec/avcodec.h"
 #include "libavutil/pixdesc.h"
 #include "libavutil/hwcontext.h"
+#include "libavutil/hwcontext_d3d11va.h"
 }
 
 #include "xplayer_utils.h"
@@ -72,6 +74,27 @@ void CXPlayerDecoderHardware::destroy()
 {
     ICXPlayerDecoder::destroy();
     av_buffer_unref(&_hw_ctx);
+}
+
+ID3D11Device * CXPlayerDecoderHardware::getID3D11Device()
+{
+    if (nullptr == _hw_ctx)
+    {
+        xplayer_log_warn("Not open yet");
+        return nullptr;
+    }
+
+    AVHWDeviceContext * hw_device_context = reinterpret_cast<AVHWDeviceContext *>(_hw_ctx->data);
+    if (nullptr == hw_device_context || AV_HWDEVICE_TYPE_D3D11VA != hw_device_context->type)
+    {
+        xplayer_log_warn("Invalid device type");
+        return nullptr;
+    }
+
+    // 强转为 D3D11VA 专属上下文
+    AVD3D11VADeviceContext * d3d11va_ctx = reinterpret_cast<AVD3D11VADeviceContext *>(hw_device_context->hwctx);
+
+    return d3d11va_ctx->device;
 }
 
 bool CXPlayerDecoderHardware::clear()

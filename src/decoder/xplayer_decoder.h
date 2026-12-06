@@ -5,6 +5,7 @@
 #include <string>
 #include "xplayer_definitions.h"
 
+struct ID3D11Device;
 typedef struct AVCodecParameters AVCodecParameters;
 typedef struct AVCodecContext AVCodecContext;
 typedef struct AVPacket AVPacket;
@@ -20,6 +21,9 @@ public:
     
     // 销毁解码器
     virtual void destroy();
+
+    // 获取底层硬件设备
+    virtual ID3D11Device * getID3D11Device() = 0;
 
     // 清理残余数据
     virtual bool clear();

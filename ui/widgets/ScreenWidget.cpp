@@ -43,6 +43,12 @@ void CScreenWidget::clear()
     update();
 }
 
+void CScreenWidget::onDeviceReady(ID3D11Device * device)
+{
+    _device = device;
+    QMetaObject::invokeMethod(this, [this]() { this->update(); }, Qt::QueuedConnection);
+}
+
 void CScreenWidget::onFrameReady(const std::shared_ptr<AVFrame> & frm, const std::string & str)
 {
     _frms.push(xplayer_frame_t{ str, frm });

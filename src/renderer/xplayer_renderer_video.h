@@ -4,10 +4,12 @@
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include <QOpenGLFunctions_3_0>
+#include <d3d11.h>
+#include <wingdi.h>
+#include "GL/wglext.h"
 
 #include "xplayer_definitions.h"
-
-class QOpenGLFunctions_3_0;
 
 typedef struct _xplayer_plane_desc_t
 {
@@ -45,6 +47,8 @@ public:
     // 渲染
     bool render(const std::shared_ptr<AVFrame> & frm);
 
+    bool renderHardwareFrame(ID3D11Device * device, const std::shared_ptr<AVFrame> & frm);
+
     // 支持的像素格式
     void supportedPixelFormat(std::vector<AVPixelFormat> & formats);
 
@@ -57,10 +61,33 @@ private:
     void initVertices();
     void deinitVertices();
 
+    bool initDX11Interface();
+
+    bool openDX11Device(ID3D11Device * device);
+
+    bool reopenDX11Texture(int width, int height);
+
 private:
     QOpenGLFunctions_3_0 * _gl = nullptr;
 
     std::unordered_map<AVPixelFormat, xplayer_policy_t> _policies;
+
+    // D3D11 相关
+    ID3D11Device * _d3d_device = nullptr;
+    ID3D11DeviceContext * _d3d_ctx = nullptr;
+    ID3D11Texture2D * _d3d_share_texture = nullptr; // 中转共享纹理
+
+    // WGL Interop 相关
+    HANDLE _d3d_handle = nullptr;
+    GLuint _d3d_texture = 0;
+
+    // WGL 函数指针
+    PFNWGLDXOPENDEVICENVPROC wglDXOpenDeviceNV = nullptr;
+    PFNWGLDXREGISTEROBJECTNVPROC wglDXRegisterObjectNV = nullptr;
+    PFNWGLDXSETRESOURCESHAREHANDLENVPROC wglDXSetResourceShareHandleNV = nullptr;
+    PFNWGLDXLOCKOBJECTSNVPROC wglDXLockObjectsNV = nullptr;
+    PFNWGLDXUNLOCKOBJECTSNVPROC wglDXUnlockObjectsNV = nullptr;
+    PFNWGLDXCLOSEDEVICENVPROC wglDXCloseDeviceNV = nullptr;
 
     // 图像
     std::vector<uint32_t> _textures;

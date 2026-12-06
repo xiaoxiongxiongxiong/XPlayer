@@ -1,6 +1,6 @@
 ﻿#include "xplayer_renderer_video.h"
 
-#include <QOpenGLFunctions_3_0>
+#pragma comment(lib, "Opengl32.lib")
 
 #include "xplayer_log.h"
 #include "xplayer_renderer_utils.h"
@@ -23,6 +23,8 @@ bool CXPlayerRendererVideo::init(AVPixelFormat format)
         return false;
 
     initVertices();
+
+    initDX11Interface();
 
     _format.store(format);
 
@@ -98,6 +100,62 @@ bool CXPlayerRendererVideo::render(const std::shared_ptr<AVFrame> & frm)
     _gl->glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
     _gl->glBindVertexArray(0);
     _gl->glUseProgram(0);
+
+    return true;
+}
+
+bool CXPlayerRendererVideo::renderHardwareFrame(ID3D11Device * device, const std::shared_ptr<AVFrame> & frm)
+{
+    if (!openDX11Device(device))
+        return false;
+
+    // 1. 提取 D3D11 纹理数组和切片索引
+    ID3D11Texture2D * texture_array = reinterpret_cast<ID3D11Texture2D *>(frm->data[0]);
+    UINT slice_index = static_cast<UINT>(reinterpret_cast<uintptr_t>(frm->data[1]));
+
+    // 2. 确保共享纹理存在且尺寸正确
+    if (!reopenDX11Texture(frm->width, frm->height))
+        return false;
+
+    // 3. 显存内拷贝：从 Texture Array 的 Slice 拷贝到共享纹理
+    D3D11_BOX src_box = { 0, 0, 0, static_cast<UINT>(frm->width), static_cast<UINT>(frm->height), 1 };
+    _d3d_ctx->CopySubresourceRegion(_d3d_share_texture, 0, 0, 0, 0, texture_array, slice_index, &src_box);
+    _d3d_ctx->Flush();
+
+    // 4. 注册 Interop (仅首次)
+    if (_d3d_texture == 0)
+    {
+        _gl->glGenTextures(1, &_d3d_texture);
+        _gl->glBindTexture(GL_TEXTURE_2D, _d3d_texture);
+        wglDXRegisterObjectNV(_d3d_handle, _d3d_share_texture, _d3d_texture, GL_TEXTURE_2D, WGL_ACCESS_READ_ONLY_NV);
+        _gl->glBindTexture(GL_TEXTURE_2D, 0);
+    }
+
+    // 5. 锁定并渲染 (RAII 守卫)
+    HANDLE objs[1] = { reinterpret_cast<HANDLE>(static_cast<uintptr_t>(_d3d_texture)) };
+    wglDXLockObjectsNV(_d3d_handle, 1, objs);
+
+    // 绑定纹理并绘制 (复用你现有的 Shader 和 VAO)
+    _gl->glDisable(GL_BLEND);
+    _gl->glUseProgram(_program);
+
+    // 假设 Shader 需要 Y 和 UV 两个纹理，这里将同一个 Interop 纹理绑定到两个采样器
+    // 实际 Shader 中需通过偏移量或格式解释来区分 Y 和 UV
+    _gl->glActiveTexture(GL_TEXTURE0);
+    _gl->glBindTexture(GL_TEXTURE_2D, _d3d_texture);
+    if (_locs[0] >= 0) _gl->glUniform1i(_locs[0], 0);
+
+    _gl->glActiveTexture(GL_TEXTURE1);
+    _gl->glBindTexture(GL_TEXTURE_2D, _d3d_texture);
+    if (_locs[1] >= 0) _gl->glUniform1i(_locs[1], 1);
+
+    _gl->glBindVertexArray(_vao);
+    _gl->glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+    _gl->glBindVertexArray(0);
+    _gl->glUseProgram(0);
+
+    // 6. 解锁
+    wglDXUnlockObjectsNV(_d3d_handle, 1, reinterpret_cast<HANDLE *>(&_d3d_texture));
 
     return true;
 }
@@ -291,4 +349,100 @@ void CXPlayerRendererVideo::deinitVertices()
         _gl->glDeleteBuffers(1, &_ebo);
         _ebo = 0;
     }
+}
+
+bool CXPlayerRendererVideo::initDX11Interface()
+{
+    wglDXOpenDeviceNV = (PFNWGLDXOPENDEVICENVPROC)wglGetProcAddress("wglDXOpenDeviceNV");
+    wglDXRegisterObjectNV = (PFNWGLDXREGISTEROBJECTNVPROC)wglGetProcAddress("wglDXRegisterObjectNV");
+    wglDXSetResourceShareHandleNV = (PFNWGLDXSETRESOURCESHAREHANDLENVPROC)wglGetProcAddress("wglDXSetResourceShareHandleNV");
+    wglDXLockObjectsNV = (PFNWGLDXLOCKOBJECTSNVPROC)wglGetProcAddress("wglDXLockObjectsNV");
+    wglDXUnlockObjectsNV = (PFNWGLDXUNLOCKOBJECTSNVPROC)wglGetProcAddress("wglDXUnlockObjectsNV");
+    wglDXCloseDeviceNV = (PFNWGLDXCLOSEDEVICENVPROC)wglGetProcAddress("wglDXCloseDeviceNV");
+
+    if (!wglDXOpenDeviceNV || !wglDXRegisterObjectNV || !wglDXUnlockObjectsNV)
+    {
+        xplayer_log_warn("WGL_NV_DX_interop2 extension not supported");
+        return false;
+    }
+
+    return true;
+}
+
+bool CXPlayerRendererVideo::openDX11Device(ID3D11Device * device)
+{
+    if (nullptr == device)
+    {
+        xplayer_log_warn("Input param is nullptr");
+        return false;
+    }
+
+    if (nullptr != _d3d_device)
+        return true;
+
+    wglDXOpenDeviceNV = (PFNWGLDXOPENDEVICENVPROC)wglGetProcAddress("wglDXOpenDeviceNV");
+    wglDXRegisterObjectNV = (PFNWGLDXREGISTEROBJECTNVPROC)wglGetProcAddress("wglDXRegisterObjectNV");
+    wglDXSetResourceShareHandleNV = (PFNWGLDXSETRESOURCESHAREHANDLENVPROC)wglGetProcAddress("wglDXSetResourceShareHandleNV");
+    wglDXLockObjectsNV = (PFNWGLDXLOCKOBJECTSNVPROC)wglGetProcAddress("wglDXLockObjectsNV");
+    wglDXUnlockObjectsNV = (PFNWGLDXUNLOCKOBJECTSNVPROC)wglGetProcAddress("wglDXUnlockObjectsNV");
+    wglDXCloseDeviceNV = (PFNWGLDXCLOSEDEVICENVPROC)wglGetProcAddress("wglDXCloseDeviceNV");
+
+    if (!wglDXOpenDeviceNV || !wglDXRegisterObjectNV || !wglDXUnlockObjectsNV)
+    {
+        xplayer_log_warn("WGL_NV_DX_interop2 extension not supported");
+        return false;
+    }
+
+    _d3d_device = device;
+    _d3d_device->GetImmediateContext(&_d3d_ctx);
+
+    _d3d_handle = wglDXOpenDeviceNV(_d3d_device);
+    if (nullptr == _d3d_handle)
+    {
+        xplayer_log_warn("wglDXOpenDeviceNV failed");
+        return false;
+    }
+
+    return true;
+}
+
+bool CXPlayerRendererVideo::reopenDX11Texture(int width, int height)
+{
+    // 如果纹理已存在且尺寸匹配，直接返回
+    if (nullptr != _d3d_share_texture)
+    {
+        D3D11_TEXTURE2D_DESC desc{};
+        _d3d_share_texture->GetDesc(&desc);
+        if (desc.Width == width && desc.Height == height)
+            return true;
+
+        // 尺寸变化，释放旧资源
+        _d3d_share_texture->Release();
+        _d3d_share_texture = nullptr;
+        if (_d3d_texture)
+        {
+            _gl->glDeleteTextures(1, &_d3d_texture);
+            _d3d_texture = 0;
+        }
+    }
+
+    // 创建带有 SHARED 标志的 NV12 纹理
+    D3D11_TEXTURE2D_DESC desc = {};
+    desc.Width = width;
+    desc.Height = height;
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_NV12;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED; // 关键标志
+
+    if (FAILED(_d3d_device->CreateTexture2D(&desc, nullptr, &_d3d_share_texture)))
+    {
+        xplayer_log_warn("Failed to create shared texture");
+        return false;
+    }
+
+    return true;
 }

@@ -14,6 +14,8 @@ public:
     // 销毁解码器
     void destroy() override;
 
+    ID3D11Device * getID3D11Device() override;
+
     // 清理残余数据
     bool clear() override;
 

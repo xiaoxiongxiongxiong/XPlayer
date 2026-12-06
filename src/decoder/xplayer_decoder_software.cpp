@@ -53,6 +53,11 @@ void CXPlayerDecoderSoftware::destroy()
     ICXPlayerDecoder::destroy();
 }
 
+ID3D11Device * CXPlayerDecoderSoftware::getID3D11Device()
+{
+    return nullptr;
+}
+
 bool CXPlayerDecoderSoftware::clear()
 {
     return ICXPlayerDecoder::clear();
