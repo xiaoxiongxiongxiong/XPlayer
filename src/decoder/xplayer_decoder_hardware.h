@@ -23,7 +23,7 @@ public:
     //
     bool send(const AVPacket * pkt) override;
     //
-    bool recv(AVFrame & frm, bool & got, bool & over) override;
+    bool recv(AVFrame * frm, bool & got, bool & over) override;
 
     XPLAYER_DECODER_TYPE getType() const override;
 

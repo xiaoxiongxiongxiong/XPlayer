@@ -49,7 +49,7 @@ bool ICXPlayerDecoder::send(const AVPacket * pkt)
     return true;
 }
 
-bool ICXPlayerDecoder::recv(AVFrame & frm, bool & got, bool & over)
+bool ICXPlayerDecoder::recv(AVFrame * frm, bool & got, bool & over)
 {
     if (nullptr == _ctx)
     {
@@ -57,7 +57,7 @@ bool ICXPlayerDecoder::recv(AVFrame & frm, bool & got, bool & over)
         return false;
     }
 
-    int ret = avcodec_receive_frame(_ctx, &frm);
+    int ret = avcodec_receive_frame(_ctx, frm);
     if (0 != ret)
     {
         got = false;

@@ -28,7 +28,7 @@ public:
     virtual bool send(const AVPacket * pkt);
     
     // 收帧
-    virtual bool recv(AVFrame & frm, bool & got, bool & over);
+    virtual bool recv(AVFrame * frm, bool & got, bool & over);
 
     // 获取解码器类型
     virtual XPLAYER_DECODER_TYPE getType() const = 0;

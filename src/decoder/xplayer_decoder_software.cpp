@@ -63,7 +63,7 @@ bool CXPlayerDecoderSoftware::send(const AVPacket * pkt)
     return ICXPlayerDecoder::send(pkt);
 }
 
-bool CXPlayerDecoderSoftware::recv(AVFrame & frm, bool & got, bool & over)
+bool CXPlayerDecoderSoftware::recv(AVFrame * frm, bool & got, bool & over)
 {
     return ICXPlayerDecoder::recv(frm, got, over);
 }

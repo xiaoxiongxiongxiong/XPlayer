@@ -208,6 +208,52 @@ bool CXPlayerVideoRescaler::rescale(const AVFrame * in_frm, uint8_t ** data, int
     return true;
 }
 
+bool CXPlayerVideoRescaler::rescale(const AVFrame * src, AVFrame * dst)
+{
+    if (nullptr == src || nullptr == dst)
+    {
+        xplayer_log_warn("Input param is invalid");
+        return false;
+    }
+
+    if (src->width != _src._width || src->height != _src._height || src->format != static_cast<int>(_src._fmt))
+    {
+        CXPlayerVideoInfo pvi(static_cast<AVPixelFormat>(src->format), src->width, src->height);
+        if (!updateParameters(pvi))
+        {
+            xplayer_log_warn("Input changed");
+            return false;
+        }
+    }
+
+    if (!_need_rescale)
+    {
+        int ret = av_frame_ref(dst, src);
+        if (0 != ret)
+        {
+            xplayer_log_warn("av_frame_ref failed, err: %s", xpu_ffmpeg_error(ret).c_str());
+            return false;
+        }
+
+        return true;
+    }
+
+    if (nullptr == _rescaler)
+    {
+        xplayer_log_warn("rescaler is not open!");
+        return false;
+    }
+
+    int ret = sws_scale_frame(_rescaler, dst, src);
+    if (ret <= 0)
+    {
+        xplayer_log_error("sws_scale_frame failed, err: %s", xpu_ffmpeg_error(ret).c_str());
+        return false;
+    }
+
+    return true;
+}
+
 void CXPlayerVideoRescaler::copyFrame(AVFrame * dst_frm, const AVFrame * src_frm)
 {
     if (nullptr == src_frm || nullptr == dst_frm)

@@ -84,7 +84,7 @@ bool CXPlayerDecoderHardware::send(const AVPacket * pkt)
     return ICXPlayerDecoder::send(pkt);
 }
 
-bool CXPlayerDecoderHardware::recv(AVFrame & frm, bool & got, bool & over)
+bool CXPlayerDecoderHardware::recv(AVFrame * frm, bool & got, bool & over)
 {
     AVFrame tmp = {};
     bool succ = ICXPlayerDecoder::recv(tmp, got, over);
@@ -95,10 +95,10 @@ bool CXPlayerDecoderHardware::recv(AVFrame & frm, bool & got, bool & over)
     {
         auto * ctx = reinterpret_cast<AVHWFramesContext *>(tmp.hw_frames_ctx->data);
 
-        frm.width = tmp.width;
-        frm.height = tmp.height;
-        frm.format = ctx->sw_format;
-        auto ret = av_hwframe_transfer_data(&frm, &tmp, 0);
+        frm->width = tmp.width;
+        frm->height = tmp.height;
+        frm->format = ctx->sw_format;
+        auto ret = av_hwframe_transfer_data(frm, &tmp, 0);
         if (0 != ret)
         {
             xplayer_log_error("%s", xpu_ffmpeg_error(ret).c_str());
@@ -107,7 +107,7 @@ bool CXPlayerDecoderHardware::recv(AVFrame & frm, bool & got, bool & over)
             return false;
         }
 
-        ret = av_frame_copy_props(&frm, &tmp);
+        ret = av_frame_copy_props(frm, &tmp);
         av_frame_unref(&tmp);
         if (0 != ret)
         {

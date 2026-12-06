@@ -48,6 +48,9 @@ public:
     // 转换
     bool rescale(const AVFrame * in_frm, uint8_t ** data, int * linesize);
 
+    // 转换
+    bool rescale(const AVFrame * src, AVFrame * dst);
+
 protected:
     // 拷贝数据帧
     void copyFrame(AVFrame * dst_frm, const AVFrame * src_frm);

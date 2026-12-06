@@ -8,7 +8,6 @@
 #include <thread>
 
 extern "C" {
-#include "libavutil/frame.h"
 #include "libavcodec/packet.h"
 }
 #include "xplayer_queue.h"
@@ -87,13 +86,13 @@ private:
     void decodeThr();
 
     // 处理视频帧
-    bool processVideoFrame(const AVFrame & src);
+    bool processVideoFrame(const std::shared_ptr<AVFrame> & src);
 
     // 处理音频帧
-    bool processAudioFrame(const AVFrame & src);
+    bool processAudioFrame(const std::shared_ptr<AVFrame> & src);
 
     // 构造音频帧
-    std::shared_ptr<AVFrame> makeAudioFrame(const AVFrame & src, const uint8_t * data, int len);
+    std::shared_ptr<AVFrame> makeAudioFrame(const std::shared_ptr<AVFrame> & src, const uint8_t * data, int len);
 
     // 重置
     void reset();

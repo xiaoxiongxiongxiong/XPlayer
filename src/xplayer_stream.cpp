@@ -470,8 +470,17 @@ void CXPlayerStream::decodeThr()
         bool over = false;
         do 
         {
-            AVFrame frm = {};
-            succ = _decoder->recv(frm, got, over);
+            std::shared_ptr<AVFrame> frm(av_frame_alloc(), [](AVFrame * f)
+            {
+                if (f) av_frame_free(&f);
+            });
+            if (nullptr == frm)
+            {
+                xplayer_log_warn("No enough memory");
+                break;
+            }
+
+            succ = _decoder->recv(frm.get(), got, over);
             if (got)
             {
                 if (AVMEDIA_TYPE_VIDEO == _codecpar->codec_type)
@@ -479,7 +488,6 @@ void CXPlayerStream::decodeThr()
                 else if (AVMEDIA_TYPE_AUDIO == _codecpar->codec_type)
                     processAudioFrame(frm);
             }
-            av_frame_unref(&frm);
 
             if (!succ)
             {
@@ -501,18 +509,16 @@ void CXPlayerStream::decodeThr()
     }
 }
 
-bool CXPlayerStream::processVideoFrame(const AVFrame & src)
+bool CXPlayerStream::processVideoFrame(const std::shared_ptr<AVFrame> & src)
 {
-    if (!initRescaler(src.format, src.width, src.height))
-        return false;
-
-    uint8_t * data[AV_NUM_DATA_POINTERS]{};
-    int linesize[AV_NUM_DATA_POINTERS]{};
-    if (!_rescaler->rescale(&src, data, linesize))
+    if (src->format == AV_PIX_FMT_D3D11)
     {
-        xplayer_log_warn("rescale failed");
-        return false;
+        _frms.push(src);
+        return true;
     }
+
+    if (!initRescaler(src->format, src->width, src->height))
+        return false;
 
     std::shared_ptr<AVFrame> frm(av_frame_alloc(), [](AVFrame * f)
     {
@@ -524,37 +530,25 @@ bool CXPlayerStream::processVideoFrame(const AVFrame & src)
         return false;
     }
 
-    frm->width = src.width;
-    frm->height = src.height;
-    frm->format = _pix_format.load();
-    int ret = av_frame_copy_props(frm.get(), &src);
-    if (0 != ret)
+    if (!_rescaler->rescale(src.get(), frm.get()))
     {
-        xplayer_log_warn("%s", xpu_ffmpeg_error(ret).c_str());
+        xplayer_log_warn("rescale failed");
         return false;
     }
 
-    ret = av_frame_get_buffer(frm.get(), 1);
-    if (0 != ret)
-    {
-        xplayer_log_warn("%s", xpu_ffmpeg_error(ret).c_str());
-        return false;
-    }
-
-    av_image_copy(frm->data, frm->linesize, data, linesize, static_cast<AVPixelFormat>(frm->format), src.width, src.height);
     _frms.push(frm);
 
     return true;
 }
 
-bool CXPlayerStream::processAudioFrame(const AVFrame & src)
+bool CXPlayerStream::processAudioFrame(const std::shared_ptr<AVFrame> & src)
 {
-    if (!initResampler(src.ch_layout, src.format, src.sample_rate))
+    if (!initResampler(src->ch_layout, src->format, src->sample_rate))
         return false;
 
     uint8_t * data = nullptr;
     int len = 0;
-    if (!_resampler->resample(&src, &data, &len))
+    if (!_resampler->resample(src.get(), &data, &len))
     {
         xplayer_log_warn("resample failed");
         return false;
@@ -570,7 +564,7 @@ bool CXPlayerStream::processAudioFrame(const AVFrame & src)
         return true;
     }
 
-    if (!initAudioSpeex(2, src.sample_rate, _codecpar->frame_size))
+    if (!initAudioSpeex(2, src->sample_rate, _codecpar->frame_size))
         return false;
 
     if (!_speex->send(data, len))
@@ -602,7 +596,7 @@ bool CXPlayerStream::processAudioFrame(const AVFrame & src)
     return true;
 }
 
-std::shared_ptr<AVFrame> CXPlayerStream::makeAudioFrame(const AVFrame & src, const uint8_t * data, int len)
+std::shared_ptr<AVFrame> CXPlayerStream::makeAudioFrame(const std::shared_ptr<AVFrame> & src, const uint8_t * data, int len)
 {
     std::shared_ptr<AVFrame> frm(av_frame_alloc(), [](AVFrame * f)
     {
@@ -616,9 +610,9 @@ std::shared_ptr<AVFrame> CXPlayerStream::makeAudioFrame(const AVFrame & src, con
 
     frm->format = AV_SAMPLE_FMT_S16;
     av_channel_layout_from_string(&frm->ch_layout, "stereo");
-    frm->sample_rate = src.sample_rate;
-    frm->nb_samples = src.nb_samples;
-    int ret = av_frame_copy_props(frm.get(), &src);
+    frm->sample_rate = src->sample_rate;
+    frm->nb_samples = src->nb_samples;
+    int ret = av_frame_copy_props(frm.get(), src.get());
     if (0 != ret)
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
