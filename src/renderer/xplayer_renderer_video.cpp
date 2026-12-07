@@ -24,8 +24,6 @@ bool CXPlayerRendererVideo::init(AVPixelFormat format)
 
     initVertices();
 
-    initDX11Interface();
-
     _format.store(format);
 
     return true;
@@ -106,56 +104,95 @@ bool CXPlayerRendererVideo::render(const std::shared_ptr<AVFrame> & frm)
 
 bool CXPlayerRendererVideo::renderHardwareFrame(ID3D11Device * device, const std::shared_ptr<AVFrame> & frm)
 {
+    if (nullptr == _gl || nullptr == device || nullptr == frm)
+    {
+        xplayer_log_warn("Input params is invalid");
+        return false;
+    }
+
+    if (frm->format != AV_PIX_FMT_D3D11VA_VLD && frm->format != AV_PIX_FMT_D3D11)
+    {
+        xplayer_log_warn("Unsupported pixel format %d", frm->format);
+        return false;
+    }
+
     if (!openDX11Device(device))
         return false;
 
     // 1. 提取 D3D11 纹理数组和切片索引
-    ID3D11Texture2D * texture_array = reinterpret_cast<ID3D11Texture2D *>(frm->data[0]);
+    ID3D11Texture2D * src_tex = reinterpret_cast<ID3D11Texture2D *>(frm->data[0]);
     UINT slice_index = static_cast<UINT>(reinterpret_cast<uintptr_t>(frm->data[1]));
+    if (nullptr == src_tex)
+    {
+        xplayer_log_warn("Invalid texture");
+        return false;
+    }
 
     // 2. 确保共享纹理存在且尺寸正确
     if (!reopenDX11Texture(frm->width, frm->height))
         return false;
 
-    // 3. 显存内拷贝：从 Texture Array 的 Slice 拷贝到共享纹理
-    D3D11_BOX src_box = { 0, 0, 0, static_cast<UINT>(frm->width), static_cast<UINT>(frm->height), 1 };
-    _d3d_ctx->CopySubresourceRegion(_d3d_share_texture, 0, 0, 0, 0, texture_array, slice_index, &src_box);
-    _d3d_ctx->Flush();
-
-    // 4. 注册 Interop (仅首次)
-    if (_d3d_texture == 0)
+    // 1) 当前帧的 InputView（NV12 纹理数组的某个 slice）
+    if (_vp_input)
     {
-        _gl->glGenTextures(1, &_d3d_texture);
-        _gl->glBindTexture(GL_TEXTURE_2D, _d3d_texture);
-        wglDXRegisterObjectNV(_d3d_handle, _d3d_share_texture, _d3d_texture, GL_TEXTURE_2D, WGL_ACCESS_READ_ONLY_NV);
-        _gl->glBindTexture(GL_TEXTURE_2D, 0);
+        _vp_input->Release();
+        _vp_input = nullptr;
     }
 
-    // 5. 锁定并渲染 (RAII 守卫)
-    HANDLE objs[1] = { reinterpret_cast<HANDLE>(static_cast<uintptr_t>(_d3d_texture)) };
-    wglDXLockObjectsNV(_d3d_handle, 1, objs);
+    D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC ivd = {};
+    ivd.FourCC = 0;
+    ivd.ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D;
+    ivd.Texture2D.MipSlice = 0;
+    ivd.Texture2D.ArraySlice = slice_index;   // 关键：当前帧在数组里的 slice
+    if (FAILED(_d3d11_video_device->CreateVideoProcessorInputView(src_tex, _vp_enum, &ivd, &_vp_input)))
+    {
+        xplayer_log_warn("CreateVideoProcessorInputView failed");
+        return false;
+    }
 
-    // 绑定纹理并绘制 (复用你现有的 Shader 和 VAO)
+    // 2) blit：NV12 slice -> RGBA 纹理
+    D3D11_VIDEO_PROCESSOR_STREAM stream = {};
+    stream.Enable = TRUE;
+    stream.pInputSurface = _vp_input;
+    if (FAILED(_d3d11_video_ctx->VideoProcessorBlt(_vp, _vp_output, 0, 1, &stream)))
+    {
+        xplayer_log_warn("VideoProcessorBlt failed");
+        return false;
+    }
+
+    _d3d11_ctx->Flush();
+
+    // 3) interop 注册（仅首次），一张 RGBA
+    if (!_interop_registered)
+    {
+        _gl->glGenTextures(1, &_wgl_texture);
+        _gl->glBindTexture(GL_TEXTURE_2D, _wgl_texture);
+        _wgl_handle = wglDXRegisterObjectNV(_wgl_device, _d3d11_tex, _wgl_texture, GL_TEXTURE_2D, WGL_ACCESS_READ_ONLY_NV);
+        _gl->glBindTexture(GL_TEXTURE_2D, 0);
+        if (!_wgl_handle)
+            return false;
+        _interop_registered = true;
+    }
+
+    HANDLE objs[1] = { _wgl_handle };
+    if (!wglDXLockObjectsNV(_wgl_device, 1, objs))
+        return false;
+
     _gl->glDisable(GL_BLEND);
     _gl->glUseProgram(_program);
 
-    // 假设 Shader 需要 Y 和 UV 两个纹理，这里将同一个 Interop 纹理绑定到两个采样器
-    // 实际 Shader 中需通过偏移量或格式解释来区分 Y 和 UV
     _gl->glActiveTexture(GL_TEXTURE0);
-    _gl->glBindTexture(GL_TEXTURE_2D, _d3d_texture);
+    _gl->glBindTexture(GL_TEXTURE_2D, _wgl_texture);
     if (_locs[0] >= 0) _gl->glUniform1i(_locs[0], 0);
-
-    _gl->glActiveTexture(GL_TEXTURE1);
-    _gl->glBindTexture(GL_TEXTURE_2D, _d3d_texture);
-    if (_locs[1] >= 0) _gl->glUniform1i(_locs[1], 1);
 
     _gl->glBindVertexArray(_vao);
     _gl->glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
     _gl->glBindVertexArray(0);
-    _gl->glUseProgram(0);
 
-    // 6. 解锁
-    wglDXUnlockObjectsNV(_d3d_handle, 1, reinterpret_cast<HANDLE *>(&_d3d_texture));
+    _gl->glUseProgram(0);
+    _gl->glActiveTexture(GL_TEXTURE0);
+
+    wglDXUnlockObjectsNV(_wgl_device, 1, objs);
 
     return true;
 }
@@ -190,11 +227,11 @@ void CXPlayerRendererVideo::initPolicies()
     };
 
     // NV12
-    _policies[AV_PIX_FMT_NV12].plane_cnt = 2;
-    _policies[AV_PIX_FMT_NV12].fs_path = "shaders/xplayer_nv12.fs";
+    _policies[AV_PIX_FMT_NV12].plane_cnt = 1;
+    _policies[AV_PIX_FMT_NV12].fs_path = "shaders/xplayer_rgba.fs";
     _policies[AV_PIX_FMT_NV12].planes = {
         { 1, 1, 1, 1, GL_RED, GL_RED, 1, "xplayer_TextureY"  },
-        { 2, 2, 2, 2, GL_RG,  GL_RG,  2, "xplayer_TextureUV" }
+        //{ 2, 2, 2, 2, GL_RG,  GL_RG,  2, "xplayer_TextureUV" }
     };
 
     // YUV420P10
@@ -351,10 +388,11 @@ void CXPlayerRendererVideo::deinitVertices()
     }
 }
 
-bool CXPlayerRendererVideo::initDX11Interface()
+bool CXPlayerRendererVideo::initWglInteropEntries()
 {
     wglDXOpenDeviceNV = (PFNWGLDXOPENDEVICENVPROC)wglGetProcAddress("wglDXOpenDeviceNV");
     wglDXRegisterObjectNV = (PFNWGLDXREGISTEROBJECTNVPROC)wglGetProcAddress("wglDXRegisterObjectNV");
+    wglDXUnregisterObjectNV = (PFNWGLDXUNREGISTEROBJECTNVPROC)wglGetProcAddress("wglDXUnregisterObjectNV");
     wglDXSetResourceShareHandleNV = (PFNWGLDXSETRESOURCESHAREHANDLENVPROC)wglGetProcAddress("wglDXSetResourceShareHandleNV");
     wglDXLockObjectsNV = (PFNWGLDXLOCKOBJECTSNVPROC)wglGetProcAddress("wglDXLockObjectsNV");
     wglDXUnlockObjectsNV = (PFNWGLDXUNLOCKOBJECTSNVPROC)wglGetProcAddress("wglDXUnlockObjectsNV");
@@ -377,30 +415,44 @@ bool CXPlayerRendererVideo::openDX11Device(ID3D11Device * device)
         return false;
     }
 
-    if (nullptr != _d3d_device)
+    if (nullptr != _d3d11_device)
         return true;
 
-    wglDXOpenDeviceNV = (PFNWGLDXOPENDEVICENVPROC)wglGetProcAddress("wglDXOpenDeviceNV");
-    wglDXRegisterObjectNV = (PFNWGLDXREGISTEROBJECTNVPROC)wglGetProcAddress("wglDXRegisterObjectNV");
-    wglDXSetResourceShareHandleNV = (PFNWGLDXSETRESOURCESHAREHANDLENVPROC)wglGetProcAddress("wglDXSetResourceShareHandleNV");
-    wglDXLockObjectsNV = (PFNWGLDXLOCKOBJECTSNVPROC)wglGetProcAddress("wglDXLockObjectsNV");
-    wglDXUnlockObjectsNV = (PFNWGLDXUNLOCKOBJECTSNVPROC)wglGetProcAddress("wglDXUnlockObjectsNV");
-    wglDXCloseDeviceNV = (PFNWGLDXCLOSEDEVICENVPROC)wglGetProcAddress("wglDXCloseDeviceNV");
+    releaseInterop();
+    releaseVideoProcessor();
+    releaseDX11Texture();
 
-    if (!wglDXOpenDeviceNV || !wglDXRegisterObjectNV || !wglDXUnlockObjectsNV)
+    if (_d3d11_ctx)
     {
-        xplayer_log_warn("WGL_NV_DX_interop2 extension not supported");
-        return false;
+        _d3d11_ctx->Release();
+        _d3d11_ctx = nullptr;
     }
 
-    _d3d_device = device;
-    _d3d_device->GetImmediateContext(&_d3d_ctx);
-
-    _d3d_handle = wglDXOpenDeviceNV(_d3d_device);
-    if (nullptr == _d3d_handle)
+    if (_d3d11_device)
     {
-        xplayer_log_warn("wglDXOpenDeviceNV failed");
+        _d3d11_device->Release();
+        _d3d11_device = nullptr;
+    }
+
+    _d3d11_device = device;
+    _d3d11_device->AddRef();
+    _d3d11_device->GetImmediateContext(&_d3d11_ctx);
+    if (!_d3d11_ctx)
         return false;
+
+    // 视频接口
+    _d3d11_device->QueryInterface(__uuidof(ID3D11VideoDevice), (void **)&_d3d11_video_device);
+    _d3d11_ctx->QueryInterface(__uuidof(ID3D11VideoContext), (void **)&_d3d11_video_ctx);
+    if (!_d3d11_video_device || !_d3d11_video_ctx)
+        return false;
+
+    if (!_wgl_device)
+    {
+        if (!initWglInteropEntries())
+            return false;
+        _wgl_device = wglDXOpenDeviceNV(_d3d11_device);
+        if (!_wgl_device)
+            return false;
     }
 
     return true;
@@ -408,41 +460,122 @@ bool CXPlayerRendererVideo::openDX11Device(ID3D11Device * device)
 
 bool CXPlayerRendererVideo::reopenDX11Texture(int width, int height)
 {
-    // 如果纹理已存在且尺寸匹配，直接返回
-    if (nullptr != _d3d_share_texture)
-    {
-        D3D11_TEXTURE2D_DESC desc{};
-        _d3d_share_texture->GetDesc(&desc);
-        if (desc.Width == width && desc.Height == height)
-            return true;
-
-        // 尺寸变化，释放旧资源
-        _d3d_share_texture->Release();
-        _d3d_share_texture = nullptr;
-        if (_d3d_texture)
-        {
-            _gl->glDeleteTextures(1, &_d3d_texture);
-            _d3d_texture = 0;
-        }
-    }
-
-    // 创建带有 SHARED 标志的 NV12 纹理
-    D3D11_TEXTURE2D_DESC desc = {};
-    desc.Width = width;
-    desc.Height = height;
-    desc.MipLevels = 1;
-    desc.ArraySize = 1;
-    desc.Format = DXGI_FORMAT_NV12;
-    desc.SampleDesc.Count = 1;
-    desc.Usage = D3D11_USAGE_DEFAULT;
-    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED; // 关键标志
-
-    if (FAILED(_d3d_device->CreateTexture2D(&desc, nullptr, &_d3d_share_texture)))
-    {
-        xplayer_log_warn("Failed to create shared texture");
+    if (width <= 0 || height <= 0)
         return false;
-    }
+
+    if (_d3d11_tex && _img_width.load() == width && _img_height.load() == height)
+        return true;
+
+    releaseInterop();
+    releaseVideoProcessor();
+    releaseDX11Texture();
+
+    // 1) RGBA 中转纹理（共享给 GL，可作 RT 给 VideoProcessor 写入）
+    D3D11_TEXTURE2D_DESC td = {};
+    td.Width = width;
+    td.Height = height;
+    td.MipLevels = 1;
+    td.ArraySize = 1;
+    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    td.SampleDesc.Count = 1;
+    td.Usage = D3D11_USAGE_DEFAULT;
+    td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    td.MiscFlags = D3D11_RESOURCE_MISC_SHARED;
+    if (FAILED(_d3d11_device->CreateTexture2D(&td, nullptr, &_d3d11_tex)))
+        return false;
+
+    if (FAILED(_d3d11_device->CreateRenderTargetView(_d3d11_tex, nullptr, &_d3d11_rtv)))
+        return false;
+
+    _img_width.store(width);
+    _img_height.store(height);
+
+    // 2) VideoProcessor 枚举器 + 实例
+    D3D11_VIDEO_PROCESSOR_CONTENT_DESC cd = {};
+    cd.InputFrameFormat = D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE;
+    cd.InputWidth = width;
+    cd.InputHeight = height;
+    cd.OutputWidth = width;
+    cd.OutputHeight = height;
+    cd.Usage = D3D11_VIDEO_USAGE_PLAYBACK_NORMAL;
+
+    if (FAILED(_d3d11_video_device->CreateVideoProcessorEnumerator(&cd, &_vp_enum)))
+        return false;
+    if (FAILED(_d3d11_video_device->CreateVideoProcessor(_vp_enum, 0, &_vp)))
+        return false;
+
+    // 3) Output view（写入我们这张 RGBA 纹理）
+    D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC ovd = {};
+    ovd.ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D;
+    ovd.Texture2D.MipSlice = 0;
+    if (FAILED(_d3d11_video_device->CreateVideoProcessorOutputView(_d3d11_tex, _vp_enum, &ovd, &_vp_output)))
+        return false;
 
     return true;
+}
+
+void CXPlayerRendererVideo::releaseVideoProcessor()
+{
+    if (_vp_input)
+    {
+        _vp_input->Release();
+        _vp_input = nullptr;
+    }
+
+    if (_vp_output)
+    {
+        _vp_output->Release();
+        _vp_output = nullptr;
+    }
+    
+    if (_vp)
+    {
+        _vp->Release();
+        _vp = nullptr;
+    }
+    
+    if (_vp_enum)
+    {
+        _vp_enum->Release();
+        _vp_enum = nullptr;
+    }
+}
+
+void CXPlayerRendererVideo::releaseDX11Texture()
+{
+    if (_d3d11_rtv)
+    {
+        _d3d11_rtv->Release();
+        _d3d11_rtv = nullptr;
+    }
+
+    if (_d3d11_tex)
+    {
+        _d3d11_tex->Release();
+        _d3d11_tex = nullptr;
+    }
+
+    _img_width.store(0);
+    _img_height.store(0);
+}
+
+void CXPlayerRendererVideo::releaseInterop()
+{
+    if (!_gl) return;
+
+    if (nullptr == _wgl_device || nullptr == wglDXUnregisterObjectNV)
+        return;
+
+    if (_wgl_device && wglDXUnregisterObjectNV && _wgl_handle)
+    {
+        wglDXUnregisterObjectNV(_wgl_device, _wgl_handle);
+        _wgl_handle = nullptr;
+    }
+
+    if (_wgl_texture)
+    {
+        _gl->glDeleteTextures(1, &_wgl_texture);
+        _wgl_texture = 0;
+    }
+    _interop_registered = false;
 }

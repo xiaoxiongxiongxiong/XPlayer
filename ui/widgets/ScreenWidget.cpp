@@ -11,7 +11,7 @@
 CScreenWidget::CScreenWidget(QWidget * parent)
     : QOpenGLWidget(parent)
 {
-    _format.store(AV_PIX_FMT_YUV420P);
+    _format.store(AV_PIX_FMT_NV12);
 }
 
 CScreenWidget::~CScreenWidget()
@@ -106,7 +106,7 @@ void CScreenWidget::paintGL()
 
     if (_video_renderer)
     {
-        _video_renderer->render(frm.frm);
+        _video_renderer->renderHardwareFrame(_device, frm.frm);
         frm.frm.reset();
     }
 

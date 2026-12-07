@@ -61,44 +61,62 @@ private:
     void initVertices();
     void deinitVertices();
 
-    bool initDX11Interface();
+    // WGL 函数加载
+    bool initWglInteropEntries();
 
     bool openDX11Device(ID3D11Device * device);
 
     bool reopenDX11Texture(int width, int height);
+    void releaseVideoProcessor();
+    void releaseDX11Texture();
+
+    // 硬件帧拷贝辅助
+    void releaseInterop();
 
 private:
     QOpenGLFunctions_3_0 * _gl = nullptr;
 
     std::unordered_map<AVPixelFormat, xplayer_policy_t> _policies;
 
-    // D3D11 相关
-    ID3D11Device * _d3d_device = nullptr;
-    ID3D11DeviceContext * _d3d_ctx = nullptr;
-    ID3D11Texture2D * _d3d_share_texture = nullptr; // 中转共享纹理
+    ID3D11Device * _d3d11_device = nullptr;
+    ID3D11DeviceContext * _d3d11_ctx = nullptr;
 
-    // WGL Interop 相关
-    HANDLE _d3d_handle = nullptr;
-    GLuint _d3d_texture = 0;
+    // VideoProcessor（NV12 -> RGBA）
+    ID3D11VideoDevice * _d3d11_video_device = nullptr;
+    ID3D11VideoContext * _d3d11_video_ctx = nullptr;
+    ID3D11VideoProcessorEnumerator * _vp_enum = nullptr;
+    ID3D11VideoProcessor * _vp = nullptr;
+    ID3D11VideoProcessorOutputView * _vp_output = nullptr;
+    ID3D11VideoProcessorInputView * _vp_input = nullptr;   // 每帧重建，也可缓存
+
+    ID3D11Texture2D * _d3d11_tex = nullptr;
+    ID3D11RenderTargetView * _d3d11_rtv = nullptr;
+
+    // WGL Interop（只有一张 RGBA 纹理）
+    HANDLE _wgl_device = nullptr;
+    HANDLE _wgl_handle = nullptr;
+    GLuint _wgl_texture = 0;
+    bool _interop_registered = false;
 
     // WGL 函数指针
     PFNWGLDXOPENDEVICENVPROC wglDXOpenDeviceNV = nullptr;
     PFNWGLDXREGISTEROBJECTNVPROC wglDXRegisterObjectNV = nullptr;
+    PFNWGLDXUNREGISTEROBJECTNVPROC wglDXUnregisterObjectNV = nullptr;
     PFNWGLDXSETRESOURCESHAREHANDLENVPROC wglDXSetResourceShareHandleNV = nullptr;
     PFNWGLDXLOCKOBJECTSNVPROC wglDXLockObjectsNV = nullptr;
     PFNWGLDXUNLOCKOBJECTSNVPROC wglDXUnlockObjectsNV = nullptr;
     PFNWGLDXCLOSEDEVICENVPROC wglDXCloseDeviceNV = nullptr;
 
     // 图像
-    std::vector<uint32_t> _textures;
-    uint32_t _program = 0;
-    uint32_t _vao = 0;
-    uint32_t _vbo = 0;
-    uint32_t _ebo = 0;
-    int32_t _locs[3] = { -1 };
+    std::vector<GLuint> _textures;
+    GLuint _program = 0;
+    GLuint _vao = 0;
+    GLuint _vbo = 0;
+    GLuint _ebo = 0;
+    GLint _locs[3] = { -1 };
 
-    uint32_t _vertex_loc = 0;
-    uint32_t _texture_loc = 1;
+    GLuint _vertex_loc = 0;
+    GLuint _texture_loc = 1;
 
     std::atomic_int _img_width = { 0 };
     std::atomic_int _img_height = { 0 };

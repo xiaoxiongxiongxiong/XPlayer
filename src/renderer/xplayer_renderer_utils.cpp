@@ -102,6 +102,7 @@ void deinitTextures(QOpenGLFunctions_3_0 * f, std::vector<GLuint> & textures)
         f->glDeleteTextures(1, &val);
         val = 0;
     }
+    textures.clear();
 }
 
 }
