@@ -13,6 +13,7 @@ extern "C" {
 #include "xplayer_renderer_audio.h"
 #include "xplayer_renderer_video.h"
 #include "xplayer_stream.h"
+#include "xplayer_listener.h"
 
 // FFmpeg log回调函数
 static void av_log_cb(void * ptr, const int level, const char * fmt, va_list vl)
@@ -183,6 +184,9 @@ bool CXPlayerSource::play(ICXPlayerListener * listener, const std::string & audi
             xplayer_log_warn("Stream '%d' prepare failed in url %s", si.first, _name.c_str());
             return false;
         }
+
+        if (_video_stream_index.load() == si.first)
+            si.second->onDecoderOpened(listener);
     }
 
     _listener = listener;

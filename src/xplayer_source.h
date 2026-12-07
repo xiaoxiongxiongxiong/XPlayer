@@ -11,11 +11,11 @@
 #include <memory>
 
 #include "xplayer_definitions.h"
-#include "xplayer_listener.h"
 
 class CXPlayerDemuxImpl;
 class CXPlayerStream;
 class CXPlayerAudioRender;
+class ICXPlayerListener;
 
 class CXPlayerSource final
 {

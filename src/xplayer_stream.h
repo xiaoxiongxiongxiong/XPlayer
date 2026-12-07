@@ -19,6 +19,7 @@ class CXPlayerFilterBsf;
 class CXPlayerVideoRescaler;
 class CXPlayerAudioResampler;
 class CXPlayerAudioSpeex;
+class ICXPlayerListener;
 
 class CXPlayerStream
 {
@@ -33,6 +34,9 @@ public:
 
     // 设置倍速
     void setSpeed(double speed);
+
+    // 解码器打开
+    void onDecoderOpened(ICXPlayerListener * listener);
 
     // 发包
     bool send(AVPacket & pkt, int64_t ver, const bool & over = false);
