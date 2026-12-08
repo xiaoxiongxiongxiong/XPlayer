@@ -11,27 +11,19 @@ extern "C" {
 #include "xplayer_utils.h"
 #include "xplayer_log.h"
 
-bool CXPlayerDecoderHardware::create(const AVCodecParameters * codec_par)
+bool CXPlayerDecoderHardware::create(const AVCodecParameters * codec_par, const std::string & specs)
 {
+    const AVCodec * codec = nullptr;
+    if (!initCodecContext(codec_par, codec, specs))
+    {
+        xplayer_log_warn("initCodecContext failed");
+        return false;
+    }
+
     enum AVHWDeviceType type = AVHWDeviceType::AV_HWDEVICE_TYPE_NONE;
-    auto * codec = avcodec_find_decoder(codec_par->codec_id);
     if (!probeDevice(codec, type))
     {
         xplayer_log_warn("Find best pixel format failed");
-        return false;
-    }
-
-    _ctx = avcodec_alloc_context3(codec);
-    if (nullptr == _ctx)
-    {
-        xplayer_log_error("avcodec_alloc_context3 failed");
-        return false;
-    }
-
-    int ret = avcodec_parameters_to_context(_ctx, codec_par);
-    if (ret < 0)
-    {
-        xplayer_log_error("%s", xpu_ffmpeg_error(ret).c_str());
         avcodec_free_context(&_ctx);
         return false;
     }
@@ -50,7 +42,7 @@ bool CXPlayerDecoderHardware::create(const AVCodecParameters * codec_par)
         return AVPixelFormat::AV_PIX_FMT_NONE;
     };
 
-    ret = av_hwdevice_ctx_create(&_hw_ctx, type, nullptr, nullptr, 0);
+    int ret = av_hwdevice_ctx_create(&_hw_ctx, type, nullptr, nullptr, 0);
     if (0 != ret)
     {
         xplayer_log_error("%s", xpu_ffmpeg_error(ret).c_str());
@@ -109,35 +101,37 @@ bool CXPlayerDecoderHardware::send(const AVPacket * pkt)
 
 bool CXPlayerDecoderHardware::recv(AVFrame * frm, bool & got, bool & over)
 {
+    if (_xdp._zero_copy.val)
+    {
+        return ICXPlayerDecoder::recv(frm, got, over);
+    }
+
     AVFrame tmp = {};
-    bool succ = ICXPlayerDecoder::recv(tmp, got, over);
-    if (!got)
+    bool succ = ICXPlayerDecoder::recv(&tmp, got, over);
+    if (!got || _pix_fmt != tmp.format)
         return succ;
 
-    if (_pix_fmt == tmp.format)
+    auto * ctx = reinterpret_cast<AVHWFramesContext *>(tmp.hw_frames_ctx->data);
+
+    frm->width = tmp.width;
+    frm->height = tmp.height;
+    frm->format = ctx->sw_format;
+    auto ret = av_hwframe_transfer_data(frm, &tmp, 0);
+    if (0 != ret)
     {
-        auto * ctx = reinterpret_cast<AVHWFramesContext *>(tmp.hw_frames_ctx->data);
-
-        frm->width = tmp.width;
-        frm->height = tmp.height;
-        frm->format = ctx->sw_format;
-        auto ret = av_hwframe_transfer_data(frm, &tmp, 0);
-        if (0 != ret)
-        {
-            xplayer_log_error("%s", xpu_ffmpeg_error(ret).c_str());
-            got = false;
-            av_frame_unref(&tmp);
-            return false;
-        }
-
-        ret = av_frame_copy_props(frm, &tmp);
+        xplayer_log_error("%s", xpu_ffmpeg_error(ret).c_str());
+        got = false;
         av_frame_unref(&tmp);
-        if (0 != ret)
-        {
-            xplayer_log_error("%s", xpu_ffmpeg_error(ret).c_str());
-            got = false;
-            return false;
-        }
+        return false;
+    }
+
+    ret = av_frame_copy_props(frm, &tmp);
+    av_frame_unref(&tmp);
+    if (0 != ret)
+    {
+        xplayer_log_error("%s", xpu_ffmpeg_error(ret).c_str());
+        got = false;
+        return false;
     }
 
     return true;

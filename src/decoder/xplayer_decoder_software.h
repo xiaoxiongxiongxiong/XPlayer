@@ -10,7 +10,7 @@ public:
     ~CXPlayerDecoderSoftware() = default;
 
     // 创建解码器
-    bool create(const AVCodecParameters * codec_par) override;
+    bool create(const AVCodecParameters * codec_par, const std::string & specs = "") override;
     // 销毁解码器
     void destroy() override;
 

@@ -79,6 +79,45 @@ bool ICXPlayerDecoder::recv(AVFrame * frm, bool & got, bool & over)
     return true;
 }
 
+bool ICXPlayerDecoder::initCodecContext(const AVCodecParameters * codec_par, const AVCodec *& codec, const std::string & specs)
+{
+    if (nullptr == codec_par)
+    {
+        xplayer_log_warn("Invalid params");
+        return false;
+    }
+
+    if (!_xdp.parse(specs))
+    {
+        xplayer_log_warn("Parse specs '%s' failed", specs.c_str());
+        return false;
+    }
+
+    codec = avcodec_find_decoder(codec_par->codec_id);
+    if (nullptr == codec)
+    {
+        xplayer_log_warn("Find decoder by id '%d' failed", codec_par->codec_id);
+        return false;
+    }
+
+    _ctx = avcodec_alloc_context3(codec);
+    if (nullptr == _ctx)
+    {
+        xplayer_log_error("avcodec_alloc_context3 failed for decoder %d", codec_par->codec_id);
+        return false;
+    }
+
+    int ret = avcodec_parameters_to_context(_ctx, codec_par);
+    if (ret < 0)
+    {
+        xplayer_log_warn("Copy parameters to decoder '%d' failed", codec_par->codec_id);
+        avcodec_free_context(&_ctx);
+        return false;
+    }
+
+    return true;
+}
+
 ICXPlayerDecoder * CXPlayerDecoderFactory::create(XPLAYER_DECODER_TYPE type, const AVCodecParameters * codec_par)
 {
     ICXPlayerDecoder * decoder = nullptr;

@@ -1,13 +1,13 @@
 #ifndef __XPLAYER_DECODER_H__
 #define __XPLAYER_DECODER_H__
 
-#include <cstdbool>
-#include <string>
 #include "xplayer_definitions.h"
+#include "xplayer_decoder_params.h"
 
 struct ID3D11Device;
 typedef struct AVCodecParameters AVCodecParameters;
 typedef struct AVCodecContext AVCodecContext;
+typedef struct AVCodec AVCodec;
 typedef struct AVPacket AVPacket;
 
 class ICXPlayerDecoder
@@ -17,7 +17,7 @@ public:
 	virtual ~ICXPlayerDecoder() = default;
 
     // 创建解码器
-    virtual bool create(const AVCodecParameters * codec_par) = 0;
+    virtual bool create(const AVCodecParameters * codec_par, const std::string & specs = "") = 0;
     
     // 销毁解码器
     virtual void destroy();
@@ -38,8 +38,15 @@ public:
     virtual XPLAYER_DECODER_TYPE getType() const = 0;
 
 protected:
+    // 初始化解码器上下文
+    bool initCodecContext(const AVCodecParameters * codec_par, const AVCodec *& codec, const std::string & specs);
+
+protected:
     // 解码器实例
     AVCodecContext * _ctx = nullptr;
+
+    // 解码器特有参数
+    CXPlayerDecoderParams _xdp;
 };
 
 class CXPlayerDecoderFactory

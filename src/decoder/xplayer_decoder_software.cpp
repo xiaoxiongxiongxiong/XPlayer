@@ -5,42 +5,22 @@ extern "C" {
 #include "libavcodec/avcodec.h"
 }
 
+#include "utils/xplayer_utils.h"
 #include "utils/xplayer_log.h"
 
-bool CXPlayerDecoderSoftware::create(const AVCodecParameters * codec_par)
+bool CXPlayerDecoderSoftware::create(const AVCodecParameters * codec_par, const std::string & specs)
 {
-    if (nullptr == codec_par)
+    const AVCodec * codec = nullptr;
+    if (!initCodecContext(codec_par, codec, specs))
     {
-        xplayer_log_warn("Invalid params");
+        xplayer_log_warn("initCodecContext failed");
         return false;
     }
 
-    auto * codec = avcodec_find_decoder(codec_par->codec_id);
-    if (nullptr == codec)
-    {
-        xplayer_log_warn("Find decoder by id '%d' failed", codec_par->codec_id);
-        return false;
-    }
-
-    _ctx = avcodec_alloc_context3(codec);
-    if (nullptr == _ctx)
-    {
-        xplayer_log_error("avcodec_alloc_context3 failed for decoder %d", codec_par->codec_id);
-        return false;
-    }
-
-    int ret = avcodec_parameters_to_context(_ctx, codec_par);
-    if (ret < 0)
-    {
-        xplayer_log_warn("Copy parameters to decoder '%d' failed", codec_par->codec_id);
-        avcodec_free_context(&_ctx);
-        return false;
-    }
-
-    ret = avcodec_open2(_ctx, codec, nullptr);
+    int ret = avcodec_open2(_ctx, codec, nullptr);
     if (0 != ret)
     {
-        xplayer_log_error("Open decoder '%d' failed", codec_par->codec_id);
+        xplayer_log_error("Open decoder '%d' failed, err: %s", codec_par->codec_id, xpu_ffmpeg_error(ret).c_str());
         avcodec_free_context(&_ctx);
         return false;
     }
