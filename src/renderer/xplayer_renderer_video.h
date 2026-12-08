@@ -45,24 +45,23 @@ public:
     void deinit();
 
     // 渲染
-    bool render(const std::shared_ptr<AVFrame> & frm);
-
-    bool renderHardwareFrame(ID3D11Device * device, const std::shared_ptr<AVFrame> & frm);
+    bool render(const std::shared_ptr<AVFrame> & frm, ID3D11Device * device = nullptr);
 
     // 支持的像素格式
     void supportedPixelFormat(std::vector<AVPixelFormat> & formats);
 
 private:
+    // 初始化策略
     void initPolicies();
+
+    // WGL 函数加载
+    bool initWglInteropEntries();
 
     bool initShader(AVPixelFormat format);
     void deinitShader();
 
     void initVertices();
     void deinitVertices();
-
-    // WGL 函数加载
-    bool initWglInteropEntries();
 
     bool openDX11Device(ID3D11Device * device);
 
@@ -72,6 +71,9 @@ private:
 
     // 硬件帧拷贝辅助
     void releaseInterop();
+
+    // 硬件渲染
+    bool renderHardwareFrame(ID3D11Device * device, const std::shared_ptr<AVFrame> & frm);
 
 private:
     QOpenGLFunctions_3_0 * _gl = nullptr;

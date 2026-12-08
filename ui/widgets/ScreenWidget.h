@@ -32,14 +32,11 @@ public:
     // 设置字体颜色
     void setFontColor(const xplayer_color_t & color);
 
-    // 清空画面
-    void clear();
-
     void onDeviceReady(ID3D11Device * device) override;
 
     void onFrameReady(const std::shared_ptr<AVFrame> & frm, const std::string & str) override;
 
-    void onFrameDrop() override;
+    void clear() override;
 
 protected:
     // 1. 初始化 OpenGL 资源和状态（只调用一次）

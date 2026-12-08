@@ -11,14 +11,26 @@
 CScreenWidget::CScreenWidget(QWidget * parent)
     : QOpenGLWidget(parent)
 {
-    _format.store(AV_PIX_FMT_NV12);
+    _format.store(AV_PIX_FMT_D3D11);
 }
 
 CScreenWidget::~CScreenWidget()
 {
     makeCurrent();
 
-    _video_renderer->deinit();
+    if (_video_renderer)
+    {
+        _video_renderer->deinit();
+        _video_renderer.reset();
+        _video_renderer = nullptr;
+    }
+
+    if (_text_renderer)
+    {
+        _text_renderer->close();
+        _text_renderer.reset();
+        _text_renderer = nullptr;
+    }
 
     doneCurrent();
 }
@@ -38,11 +50,6 @@ void CScreenWidget::setFontColor(const xplayer_color_t & color)
     _font_color = color;
 }
 
-void CScreenWidget::clear()
-{
-    update();
-}
-
 void CScreenWidget::onDeviceReady(ID3D11Device * device)
 {
     _device = device;
@@ -52,10 +59,16 @@ void CScreenWidget::onDeviceReady(ID3D11Device * device)
 void CScreenWidget::onFrameReady(const std::shared_ptr<AVFrame> & frm, const std::string & str)
 {
     _frms.push(xplayer_frame_t{ str, frm });
+    while (_frms.size() > 3)
+    {
+        xplayer_frame_t tmp{};
+        _frms.pop(tmp);
+        tmp.frm.reset();
+    }
     QMetaObject::invokeMethod(this, [this]() { this->update(); }, Qt::QueuedConnection);
 }
 
-void CScreenWidget::onFrameDrop()
+void CScreenWidget::clear()
 {
     _frms.clear();
     QMetaObject::invokeMethod(this, [this]() { this->update(); }, Qt::QueuedConnection);
@@ -106,7 +119,7 @@ void CScreenWidget::paintGL()
 
     if (_video_renderer)
     {
-        _video_renderer->renderHardwareFrame(_device, frm.frm);
+        _video_renderer->render(frm.frm, _device);
         frm.frm.reset();
     }
 

@@ -134,7 +134,7 @@ bool CXPlayerDemuxImpl::open(const std::string & url, const std::string & specs,
 
 void CXPlayerDemuxImpl::close()
 {
-    if (nullptr == _ctx)
+    if (nullptr == _ctx || _url.empty())
         return;
 
     std::string url = _url;

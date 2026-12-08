@@ -15,7 +15,7 @@ public:
 
 	virtual void onFrameReady(const std::shared_ptr<AVFrame> & frm, const std::string & str) = 0;
 
-	virtual void onFrameDrop() = 0;
+	virtual void clear() = 0;
 };
 
 #endif

@@ -534,7 +534,7 @@ void CXPlayerSource::videoPlayThr()
             {
                 _streams[stream_index]->clear();
                 if (nullptr != _listener)
-                    _listener->onFrameDrop();
+                    _listener->clear();
                 stream_index = _video_stream_index.load();
                 stream_change_flag = true;
             }
