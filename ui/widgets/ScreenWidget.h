@@ -32,7 +32,7 @@ public:
     // 设置字体颜色
     void setFontColor(const xplayer_color_t & color);
 
-    void onDeviceReady(ID3D11Device * device) override;
+    void onDeviceChanged(ID3D11Device * device) override;
 
     void onFrameReady(const std::shared_ptr<AVFrame> & frm, const std::string & str) override;
 

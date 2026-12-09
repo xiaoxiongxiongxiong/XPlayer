@@ -50,7 +50,7 @@ void CScreenWidget::setFontColor(const xplayer_color_t & color)
     _font_color = color;
 }
 
-void CScreenWidget::onDeviceReady(ID3D11Device * device)
+void CScreenWidget::onDeviceChanged(ID3D11Device * device)
 {
     _device = device;
     QMetaObject::invokeMethod(this, [this]() { this->update(); }, Qt::QueuedConnection);

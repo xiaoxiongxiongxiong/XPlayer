@@ -102,9 +102,9 @@ void CXPlayerStream::setSpeed(double speed)
 
 void CXPlayerStream::onDecoderOpened(ICXPlayerListener* listener)
 {
-    if (nullptr != listener)
+    if (nullptr != listener &&_decoder)
     {
-        listener->onDeviceReady(_decoder->getID3D11Device());
+        listener->onDeviceChanged(_decoder->getID3D11Device());
     }
 }
 
