@@ -110,6 +110,12 @@ void CXPlayerSource::close()
     if (_thr.joinable())
         _thr.join();
 
+    if (_listener)
+    {
+        _listener->onDeviceChanged(nullptr);
+        _listener->clear();
+    }
+
     _audio_cond.notify_one();
     if (_audio_thr.joinable())
     {

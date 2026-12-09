@@ -346,7 +346,11 @@ bool CXPlayerRendererVideo::openDX11Device(ID3D11Device * device)
     }
 
     if (nullptr != _d3d11_device)
-        return true;
+    {
+        if (device == _d3d11_device)
+            return true;
+        xplayer_log_info("Device changed, will reopen");
+    }
 
     releaseInterop();
     releaseVideoProcessor();
@@ -528,8 +532,6 @@ bool CXPlayerRendererVideo::renderHardwareFrame(ID3D11Device * device, const std
         xplayer_log_warn("Input params is invalid");
         return false;
     }
-
-    xplayer_log_info("actuall render %" PRId64, frm->pkt_dts);
 
     if (!openDX11Device(device))
         return false;
