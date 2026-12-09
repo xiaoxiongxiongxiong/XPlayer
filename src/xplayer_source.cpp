@@ -359,7 +359,7 @@ bool CXPlayerSource::initAudioRenderer(const std::string & device)
         return false;
     }
 
-    if (!_audio_renderer->create(codecpar->sample_rate, codecpar->ch_layout.nb_channels, codecpar->frame_size, _volume.load(), device))
+    if (!_audio_renderer->create(codecpar->sample_rate, 2, codecpar->frame_size, _volume.load(), device))
     {
         xplayer_log_warn("Create audio renderer failed for url %s", _name.c_str());
         return false;
