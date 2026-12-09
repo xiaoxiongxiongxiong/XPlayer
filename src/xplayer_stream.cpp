@@ -93,6 +93,30 @@ void CXPlayerStream::uninit()
     uninitRescaler();
 }
 
+bool CXPlayerStream::prepare(const std::vector<AVPixelFormat> & formats)
+{
+    _formats = formats;
+
+    //if (!createFilter())
+    //    return false;
+
+    if (!createDecoder())
+        return false;
+
+    try
+    {
+        _running.store(true);
+        _thr = std::thread{ &CXPlayerStream::decodeThr, this };
+    }
+    catch (const std::exception & e)
+    {
+        xplayer_log_error("%s", e.what());
+        return false;
+    }
+
+    return true;
+}
+
 void CXPlayerStream::setSpeed(double speed)
 {
     if (_speex)
@@ -199,30 +223,6 @@ bool CXPlayerStream::isFull()
 void CXPlayerStream::updateVersion(int64_t ver)
 {
     _ver.store(ver);
-}
-
-bool CXPlayerStream::prepare(const std::vector<AVPixelFormat> & formats)
-{
-    _formats = formats;
-
-    //if (!createFilter())
-    //    return false;
-
-    if (!createDecoder())
-        return false;
-
-    try
-    {
-        _running.store(true);
-        _thr = std::thread{ &CXPlayerStream::decodeThr, this };
-    }
-    catch (const std::exception & e)
-    {
-        xplayer_log_error("%s", e.what());
-        return false;
-    }
-
-    return true;
 }
 
 int64_t CXPlayerStream::timestamp(int64_t timecode)

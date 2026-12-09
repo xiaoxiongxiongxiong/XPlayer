@@ -32,6 +32,9 @@ public:
     // 销毁
     void uninit();
 
+    // 准备
+    bool prepare(const std::vector<AVPixelFormat> & formats);
+
     // 设置倍速
     void setSpeed(double speed);
 
@@ -50,9 +53,6 @@ public:
 
     // 更新版本
     void updateVersion(int64_t ver);
-
-    // 准备
-    bool prepare(const std::vector<AVPixelFormat> & formats);
 
     // 时间戳
     int64_t timestamp(int64_t timecode);
