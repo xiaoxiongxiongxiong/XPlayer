@@ -22,8 +22,8 @@ bool CXPlayerAudioRender::create(int sample_rate, int channels, int frame_size, 
     SDL_AudioSpec spec = {};
     spec.freq = sample_rate;
     spec.format = AUDIO_S16SYS;
-    spec.channels = channels;
-    spec.samples = frame_size;
+    spec.channels = static_cast<Uint8>(channels);
+    spec.samples = static_cast<Uint16>(frame_size);
     const char * tmp = device.empty() ? nullptr : device.c_str();
     _dev_id = SDL_OpenAudioDevice(tmp, 0, &spec, nullptr, 0);
     if (0 == _dev_id)
@@ -71,13 +71,14 @@ bool CXPlayerAudioRender::renderer(uint8_t * data, int len)
         return false;
     }
 
+    const auto tmp = static_cast<Uint32>(len);
     Uint32 bytes = 0u;
     do 
     {
         bytes = SDL_GetQueuedAudioSize(_dev_id);
-        if (bytes > len)
+        if (bytes > tmp)
             SDL_Delay(1);
-    } while (bytes > len && _dev_id > 0u);
+    } while (bytes > tmp && _dev_id > 0u);
 
     return true;
 }

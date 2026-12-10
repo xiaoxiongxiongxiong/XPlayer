@@ -188,6 +188,9 @@ void CXPlayerRendererVideo::initPolicies()
 
 bool CXPlayerRendererVideo::initWglInteropEntries()
 {
+    if (wglDXOpenDeviceNV && wglDXRegisterObjectNV && wglDXUnlockObjectsNV)
+        return true;
+
     wglDXOpenDeviceNV = (PFNWGLDXOPENDEVICENVPROC)wglGetProcAddress("wglDXOpenDeviceNV");
     wglDXRegisterObjectNV = (PFNWGLDXREGISTEROBJECTNVPROC)wglGetProcAddress("wglDXRegisterObjectNV");
     wglDXUnregisterObjectNV = (PFNWGLDXUNREGISTEROBJECTNVPROC)wglGetProcAddress("wglDXUnregisterObjectNV");
@@ -525,6 +528,53 @@ void CXPlayerRendererVideo::releaseInterop()
     _interop_registered = false;
 }
 
+void CXPlayerRendererVideo::setColorSpace(const std::shared_ptr<AVFrame> & frm)
+{
+    if (nullptr == _d3d11_video_ctx || nullptr == _vp)
+        return;
+
+    if (_color_space == frm->colorspace && _color_range == frm->color_range)
+        return;
+
+    // 配置输入流色彩空间
+    D3D11_VIDEO_PROCESSOR_COLOR_SPACE cs = {};
+    cs.Usage = 0;
+    cs.RGB_Range = 0;     // 输出 RGB 全范围
+    cs.YCbCr_xvYCC = 0;
+
+    switch (frm->colorspace)
+    {
+    case AVCOL_SPC_BT709:
+        cs.YCbCr_Matrix = 1;   // BT.709
+        break;
+    case AVCOL_SPC_BT470BG:
+    case AVCOL_SPC_SMPTE170M:
+    case AVCOL_SPC_SMPTE240M:
+    case AVCOL_SPC_FCC:
+    case AVCOL_SPC_BT2020_NCL:
+    case AVCOL_SPC_BT2020_CL:
+        cs.YCbCr_Matrix = 0;   // BT.601 系列
+        break;
+    default:
+        cs.YCbCr_Matrix = (frm->height >= 720) ? 1 : 0;
+        break;
+    }
+
+    cs.Nominal_Range = (AVCOL_RANGE_JPEG == frm->color_range) ? 0 : 1;
+    _d3d11_video_ctx->VideoProcessorSetStreamColorSpace(_vp, 0, &cs);
+
+    // 配置输出流色彩空间
+    D3D11_VIDEO_PROCESSOR_COLOR_SPACE out_cs = {};
+    out_cs.Usage = 0;
+    out_cs.YCbCr_xvYCC = 0;
+    out_cs.RGB_Range = 0;       // 核心：强制输出 Full Range (0-255) 的 RGB，防止画面发灰
+    out_cs.Nominal_Range = 0;   // 输出端通常也配合 Full Range
+    _d3d11_video_ctx->VideoProcessorSetOutputColorSpace(_vp, &out_cs);
+
+    _color_space = frm->colorspace;
+    _color_range = frm->color_range;
+}
+
 bool CXPlayerRendererVideo::renderHardwareFrame(ID3D11Device * device, const std::shared_ptr<AVFrame> & frm)
 {
     if (nullptr == device)
@@ -566,6 +616,8 @@ bool CXPlayerRendererVideo::renderHardwareFrame(ID3D11Device * device, const std
         xplayer_log_warn("CreateVideoProcessorInputView failed");
         return false;
     }
+
+    setColorSpace(frm);
 
     // 2) blit：NV12 slice -> RGBA 纹理
     D3D11_VIDEO_PROCESSOR_STREAM stream = {};

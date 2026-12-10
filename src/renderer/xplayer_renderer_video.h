@@ -72,6 +72,9 @@ private:
     // 硬件帧拷贝辅助
     void releaseInterop();
 
+    // 设置色彩空间
+    void setColorSpace(const std::shared_ptr<AVFrame> & frm);
+
     // 硬件渲染
     bool renderHardwareFrame(ID3D11Device * device, const std::shared_ptr<AVFrame> & frm);
 
@@ -124,6 +127,9 @@ private:
     std::atomic_int _img_height = { 0 };
     // 像素格式
     std::atomic<AVPixelFormat> _format = {};
+
+    enum AVColorSpace _color_space = AVCOL_SPC_UNSPECIFIED;
+    enum AVColorRange _color_range = AVCOL_RANGE_UNSPECIFIED;
 };
 
 #endif
