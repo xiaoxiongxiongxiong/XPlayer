@@ -10,7 +10,7 @@ class FontWidget : public QDialog
     Q_OBJECT
 
 public:
-    FontWidget(CScreenWidget * ctx, QWidget *parent = nullptr);
+    FontWidget(QWidget *parent = nullptr);
     ~FontWidget();
 
 public slots:

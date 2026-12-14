@@ -47,7 +47,7 @@ void CXPlayerRendererText::close()
     }
 
     std::vector<GLuint> textures = { _texture };
-    xgl::deinitTextures(_gl, textures);
+    xgl::deinitTextures(textures);
 
     deinitVertices();
 
@@ -181,7 +181,7 @@ bool CXPlayerRendererText::initGL()
     }
 
     // 顶点着色器
-    GLuint vs = xgl::compileShader(_gl, GL_VERTEX_SHADER, "shaders/xplayer_common.vs");
+    GLuint vs = xgl::compileShader(GL_VERTEX_SHADER, "shaders/xplayer_common.vs");
     if (0 == vs)
     {
         xplayer_log_warn("Compile shader file 'shaders/xplayer_common.vs' failed");
@@ -189,7 +189,7 @@ bool CXPlayerRendererText::initGL()
     }
 
     // 片段着色器
-    GLuint fs = xgl::compileShader(_gl, GL_FRAGMENT_SHADER, "shaders/xplayer_text.fs");
+    GLuint fs = xgl::compileShader(GL_FRAGMENT_SHADER, "shaders/xplayer_text.fs");
     if (0 == fs)
     {
         xplayer_log_warn("Compile shader file 'shaders/xplayer_text.fs' failed");
@@ -204,7 +204,7 @@ bool CXPlayerRendererText::initGL()
         { _vertex_loc,  "xplayer_Position" },
         { _texture_loc, "xplayer_TextureIn" }
     };
-    _program = xgl::linkProgram(_gl, vs, fs, attribs);
+    _program = xgl::linkProgram(vs, fs, attribs);
     _gl->glDeleteShader(vs);
     _gl->glDeleteShader(fs);
     if (0 == _program)
@@ -217,7 +217,7 @@ bool CXPlayerRendererText::initGL()
     _loc_color = _gl->glGetUniformLocation(_program, "xplayer_FontColor");
 
     std::vector<GLuint> textures;
-    if (!xgl::initTextures(_gl, textures, 1))
+    if (!xgl::initTextures(textures, 1))
     {
         xplayer_log_warn("Init font texture failed");
         _gl->glDeleteProgram(_program);

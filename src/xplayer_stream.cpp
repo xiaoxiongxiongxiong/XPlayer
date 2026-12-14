@@ -12,7 +12,6 @@ extern "C" {
 #include "xplayer_video_rescaler.h"
 #include "xplayer_audio_resampler.h"
 #include "xplayer_audio_speex.h"
-#include "xplayer_listener.h"
 
 CXPlayerStream::CXPlayerStream(int index) :
     _index(index)
@@ -124,14 +123,6 @@ void CXPlayerStream::setSpeed(double speed)
     _speed.store(speed);
 }
 
-void CXPlayerStream::onDecoderOpened(ICXPlayerListener* listener)
-{
-    if (nullptr != listener &&_decoder)
-    {
-        listener->onDeviceChanged(_decoder->getID3D11Device());
-    }
-}
-
 bool CXPlayerStream::send(AVPacket & pkt, int64_t ver, const bool & over)
 {
     if (over)
@@ -236,6 +227,13 @@ int64_t CXPlayerStream::timestamp(int64_t timecode)
 int64_t CXPlayerStream::frameDuration()
 {
     return static_cast<int64_t>(1000.0 / av_q2d(_codecpar->framerate));
+}
+
+ID3D11Device * CXPlayerStream::getDevice()
+{
+    if (nullptr != _decoder)
+        return _decoder->getID3D11Device();
+    return nullptr;
 }
 
 bool CXPlayerStream::createFilter()

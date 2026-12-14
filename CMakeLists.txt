@@ -1,5 +1,5 @@
 ﻿cmake_minimum_required(VERSION 3.16)
-project(XPlayer LANGUAGES CXX)
+project(XPlayer LANGUAGES C CXX)
 
 include(qt.cmake)
 
@@ -37,6 +37,7 @@ file (GLOB_RECURSE XPLAYER_UI_FILES
 qt6_add_resources(QRC_FILES "resources/XPlayer.qrc")
 
 qt_add_executable(${PROJECT_NAME} 
+                  dep/include/glad/glad.c
                   ${XPLAYER_UI_FILES} 
                   ${XPLAYER_SRC_FILES}
                   ${QRC_FILES}
@@ -88,6 +89,7 @@ target_link_libraries(${PROJECT_NAME}
         SDL2
         SDL2_ttf
         SoundTouch
+        Opengl32
 )
 
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD

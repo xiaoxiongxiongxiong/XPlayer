@@ -1,15 +1,21 @@
 ﻿#ifndef __XPLAYER_VIDEO_RENDERER_OPENGL_H__
 #define __XPLAYER_VIDEO_RENDERER_OPENGL_H__
 
+#include "glad/glad.h"
+#include <windows.h>
 #include <string>
 #include <vector>
+#include <atomic>
+#include <thread>
+#include <condition_variable>
 #include <unordered_map>
-#include <QOpenGLFunctions_3_0>
 #include <d3d11.h>
 #include <wingdi.h>
+
 #include "GL/wglext.h"
 
 #include "xplayer_definitions.h"
+#include "xplayer_queue.h"
 
 typedef struct _xplayer_plane_desc_t
 {
@@ -36,16 +42,22 @@ typedef struct _xplayer_policy_t
 class CXPlayerRendererVideo
 {
 public:
-    CXPlayerRendererVideo(QOpenGLFunctions_3_0 * gl);
+    CXPlayerRendererVideo();
 	~CXPlayerRendererVideo() = default;
 
     // 初始化
-    bool init(AVPixelFormat format);
+    bool init(int width, int height, const void * data, ID3D11Device * device);
     // 销毁
     void deinit();
 
     // 渲染
-    bool render(const std::shared_ptr<AVFrame> & frm, ID3D11Device * device = nullptr);
+    bool render(const std::shared_ptr<AVFrame> & frm, const std::string & str = "");
+
+    // 重置窗口大小
+    void resize(int width, int height);
+
+    // 清空
+    void clear();
 
     // 支持的像素格式
     void supportedPixelFormat(std::vector<AVPixelFormat> & formats);
@@ -55,7 +67,7 @@ private:
     void initPolicies();
 
     // WGL 函数加载
-    bool initWglInteropEntries();
+    bool initWGLEntries();
 
     bool initShader(AVPixelFormat format);
     void deinitShader();
@@ -75,12 +87,22 @@ private:
     // 设置色彩空间
     void setColorSpace(const std::shared_ptr<AVFrame> & frm);
 
+    // 软件渲染
+    bool renderSoftwareFrame(const std::shared_ptr<AVFrame> & frm);
     // 硬件渲染
     bool renderHardwareFrame(ID3D11Device * device, const std::shared_ptr<AVFrame> & frm);
 
-private:
-    QOpenGLFunctions_3_0 * _gl = nullptr;
+    // 初始化WGL
+    bool initWGL();
+    // 反初始化
+    void deinitWGL();
 
+    // 渲染线程
+    void renderThr();
+
+    static void * xglGetProcAddress(const char * name);
+
+private:
     std::unordered_map<AVPixelFormat, xplayer_policy_t> _policies;
 
     ID3D11Device * _d3d11_device = nullptr;
@@ -104,6 +126,7 @@ private:
     bool _interop_registered = false;
 
     // WGL 函数指针
+    PFNWGLCREATECONTEXTATTRIBSARBPROC wglCreateContextAttribsARB = nullptr;
     PFNWGLDXOPENDEVICENVPROC wglDXOpenDeviceNV = nullptr;
     PFNWGLDXREGISTEROBJECTNVPROC wglDXRegisterObjectNV = nullptr;
     PFNWGLDXUNREGISTEROBJECTNVPROC wglDXUnregisterObjectNV = nullptr;
@@ -130,6 +153,21 @@ private:
 
     enum AVColorSpace _color_space = AVCOL_SPC_UNSPECIFIED;
     enum AVColorRange _color_range = AVCOL_RANGE_UNSPECIFIED;
+
+    std::thread _thr;
+    std::mutex _mtx;
+    std::condition_variable _cond;
+    std::atomic_bool _is_running = { false };
+
+    // 窗口宽度、高度
+    std::atomic_int _wnd_width = { 0 };
+    std::atomic_int _wnd_height = { 0 };
+    std::atomic_bool _wnd_changed = { false };
+
+    HWND _hwnd = nullptr;
+    HDC _hdc = nullptr;
+    HGLRC _hglrc = nullptr;
+    CXPlayerQueue<std::shared_ptr<AVFrame>> _frms;
 };
 
 #endif

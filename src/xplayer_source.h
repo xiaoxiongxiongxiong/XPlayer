@@ -15,7 +15,7 @@
 class CXPlayerDemuxImpl;
 class CXPlayerStream;
 class CXPlayerAudioRender;
-class ICXPlayerListener;
+class CXPlayerRendererVideo;
 
 class CXPlayerSource final
 {
@@ -35,7 +35,7 @@ public:
     void getStreamsInfo(std::vector<int> & ais, std::vector<int> & vis);
 
     // 播放
-    bool play(ICXPlayerListener * listener, const std::string & audio_device = "");
+    bool play(const void * data, int width, int height, const std::string & audio_device = "");
 
     // 暂停
     bool pause(bool flag);
@@ -67,10 +67,15 @@ private:
     // 销毁流
     void destroyStreams();
 
+    // 初始化视频渲染器
+    bool initVideoRenderer(const void * data, int width, int height);
+    // 销毁视频渲染器
+    void deinitVideoRenderer();
+
     // 初始化渲染器
     bool initAudioRenderer(const std::string & device);
     // 销毁渲染器
-    void uninitAudioRenderer();
+    void deinitAudioRenderer();
 
     // 读包线程
     void readPacketsThr();
@@ -161,7 +166,7 @@ private:
     // 视频流索引
     std::atomic_int _video_stream_index = { -1 };
     // 待渲染视频帧队列
-    ICXPlayerListener * _listener = nullptr;
+    std::unique_ptr<CXPlayerRendererVideo> _video_renderer = nullptr;
 
     // 上下文
     std::unique_ptr<CXPlayerDemuxImpl> _ctx = nullptr;

@@ -13,7 +13,6 @@ extern "C" {
 #include "xplayer_renderer_audio.h"
 #include "xplayer_renderer_video.h"
 #include "xplayer_stream.h"
-#include "xplayer_listener.h"
 
 // FFmpeg log回调函数
 static void av_log_cb(void * ptr, const int level, const char * fmt, va_list vl)
@@ -110,12 +109,6 @@ void CXPlayerSource::close()
     if (_thr.joinable())
         _thr.join();
 
-    if (_listener)
-    {
-        _listener->onDeviceChanged(nullptr);
-        _listener->clear();
-    }
-
     _audio_cond.notify_one();
     if (_audio_thr.joinable())
     {
@@ -130,9 +123,10 @@ void CXPlayerSource::close()
         _video_stream_index.store(-1);
     }
 
-    destroyStreams();
+    deinitAudioRenderer();
+    deinitVideoRenderer();
 
-    uninitAudioRenderer();
+    destroyStreams();
 
     _ctx->close();
     _ctx.reset();
@@ -168,7 +162,7 @@ void CXPlayerSource::getStreamsInfo(std::vector<int> & ais, std::vector<int> & v
     }
 }
 
-bool CXPlayerSource::play(ICXPlayerListener * listener, const std::string & audio_device)
+bool CXPlayerSource::play(const void * data, int width, int height, const std::string & audio_device)
 {
     if (nullptr == _ctx)
     {
@@ -176,11 +170,8 @@ bool CXPlayerSource::play(ICXPlayerListener * listener, const std::string & audi
         return false;
     }
 
-    if (!initAudioRenderer(audio_device))
-        return false;
-
     std::vector<AVPixelFormat> formats;
-    CXPlayerRendererVideo video_renderer(nullptr);
+    CXPlayerRendererVideo video_renderer;
     video_renderer.supportedPixelFormat(formats);
 
     for (const auto & si : _streams)
@@ -190,12 +181,13 @@ bool CXPlayerSource::play(ICXPlayerListener * listener, const std::string & audi
             xplayer_log_warn("Stream '%d' prepare failed in url %s", si.first, _name.c_str());
             return false;
         }
-
-        if (_video_stream_index.load() == si.first)
-            si.second->onDecoderOpened(listener);
     }
 
-    _listener = listener;
+    if (!initVideoRenderer(data, width, height))
+        return false;
+
+    if (!initAudioRenderer(audio_device))
+        return false;
 
     _cond.notify_one();
     _state.store(XPLAYER_STATE_PLAYING);
@@ -334,6 +326,42 @@ void CXPlayerSource::destroyStreams()
     _streams.clear();
 }
 
+bool CXPlayerSource::initVideoRenderer(const void * data, int width, int height)
+{
+    if (nullptr != _video_renderer)
+        return true;
+
+    _video_renderer = std::make_unique<CXPlayerRendererVideo>();
+    if (nullptr == _video_renderer)
+    {
+        xplayer_log_error("Create CXPlayerRendererVideo instance failed");
+        return false;
+    }
+
+    if (-1 == _video_stream_index.load())
+        return true;
+
+    if (!_video_renderer->init(width, height, data, _streams[_video_stream_index.load()]->getDevice()))
+    {
+        xplayer_log_warn("Init video renderer failed");
+        _video_renderer.reset();
+        _video_renderer = nullptr;
+        return false;
+    }
+
+    return true;
+}
+
+void CXPlayerSource::deinitVideoRenderer()
+{
+    if (nullptr == _video_renderer)
+        return;
+
+    _video_renderer->deinit();
+    _video_renderer.reset();
+    _video_renderer = nullptr;
+}
+
 bool CXPlayerSource::initAudioRenderer(const std::string & device)
 {
     if (nullptr != _audio_renderer)
@@ -368,7 +396,7 @@ bool CXPlayerSource::initAudioRenderer(const std::string & device)
     return true;
 }
 
-void CXPlayerSource::uninitAudioRenderer()
+void CXPlayerSource::deinitAudioRenderer()
 {
     if (nullptr != _audio_renderer)
     {
@@ -539,8 +567,6 @@ void CXPlayerSource::videoPlayThr()
             if (!stream_change_flag)
             {
                 _streams[stream_index]->clear();
-                if (nullptr != _listener)
-                    _listener->clear();
                 stream_index = _video_stream_index.load();
                 stream_change_flag = true;
             }
@@ -599,15 +625,14 @@ void CXPlayerSource::videoPlayThr()
         }
 
         auto str = formatDetailString();
-        if (nullptr != _listener)
-            _listener->onFrameReady(frm, str);
+        _video_renderer->render(frm, str);
         _cur_frames++;
         stream_change_flag = false;
         frm.reset();
     }
 
-    //if (_video_renderer)
-    //    _video_renderer->clear();
+    if (_video_renderer)
+        _video_renderer->clear();
     _last_ts = 0;
     _cur_frames.store(0);
     _last_frames.store(0);

@@ -13,13 +13,13 @@ extern "C" {
 #include "xplayer_queue.h"
 #include "xplayer_definitions.h"
 
+struct ID3D11Device;
 typedef struct AVCodecParameters AVCodecParameters;
 class ICXPlayerDecoder;
 class CXPlayerFilterBsf;
 class CXPlayerVideoRescaler;
 class CXPlayerAudioResampler;
 class CXPlayerAudioSpeex;
-class ICXPlayerListener;
 
 class CXPlayerStream
 {
@@ -37,9 +37,6 @@ public:
 
     // 设置倍速
     void setSpeed(double speed);
-
-    // 解码器打开
-    void onDecoderOpened(ICXPlayerListener * listener);
 
     // 发包
     bool send(AVPacket & pkt, int64_t ver, const bool & over = false);
@@ -59,6 +56,8 @@ public:
 
     // 单帧时长
     int64_t frameDuration();
+
+    ID3D11Device * getDevice();
 
 private:
     // 创建过滤器

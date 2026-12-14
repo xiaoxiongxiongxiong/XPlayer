@@ -1,54 +1,83 @@
 ﻿#include "xplayer_renderer_video.h"
 
-#pragma comment(lib, "Opengl32.lib")
-
 #include "xplayer_log.h"
 #include "xplayer_renderer_utils.h"
 
-CXPlayerRendererVideo::CXPlayerRendererVideo(QOpenGLFunctions_3_0 * gl):
-    _gl(gl)
+CXPlayerRendererVideo::CXPlayerRendererVideo()
 {
     initPolicies();
+    _format.store(AV_PIX_FMT_NV12);
 }
 
-bool CXPlayerRendererVideo::init(AVPixelFormat format)
+bool CXPlayerRendererVideo::init(int width, int height, const void * data, ID3D11Device * device)
 {
-    if (nullptr == _gl)
+    if (nullptr == data)
     {
-        xplayer_log_warn("OpenGL functions pointer is nullptr");
+        xplayer_log_warn("Input param is invalid");
         return false;
     }
 
-    if (!initShader(format))
+    if (_is_running.load())
+        return true;
+
+    _hwnd = reinterpret_cast<HWND>(const_cast<void *>(data));
+
+    _hdc = GetDC(_hwnd);
+    if (!_hdc)
+    {
+        xplayer_log_error("GetDC failed");
         return false;
+    }
 
-    initVertices();
+    PIXELFORMATDESCRIPTOR pfd = {
+        sizeof(PIXELFORMATDESCRIPTOR), 1,
+        PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER,
+        PFD_TYPE_RGBA, 32, 0, 0, 0, 0, 0, 0, 24, 8, 0, 0, 0, 0, 0
+    };
 
-    _format.store(format);
+    int pixel_fmt = ChoosePixelFormat(_hdc, &pfd);
+    if (!SetPixelFormat(_hdc, pixel_fmt, &pfd))
+    {
+        xplayer_log_error("SetPixelFormat failed");
+        return false;
+    }
+
+    if (nullptr != device)
+        _format.store(AV_PIX_FMT_D3D11);
+    else
+        _format.store(AV_PIX_FMT_NV12);
+
+    try
+    {
+        _is_running.store(true);
+        _thr = std::thread{ &CXPlayerRendererVideo::renderThr, this };
+    }
+    catch (const std::exception & e)
+    {
+        xplayer_log_error("Init falied for %s", e.what());
+        return false;
+    }
+
+    _d3d11_device = device;
+    _wnd_width.store(width);
+    _wnd_height.store(height);
 
     return true;
 }
 
 void CXPlayerRendererVideo::deinit()
 {
-    if (nullptr == _gl)
-    {
-        xplayer_log_warn("OpenGL functions pointer is nullptr");
+    if (!_is_running)
         return;
-    }
 
-    deinitShader();
-    deinitVertices();
+    _is_running.store(false);
+    _cond.notify_one();
+    if (_thr.joinable())
+        _thr.join();
 }
 
-bool CXPlayerRendererVideo::render(const std::shared_ptr<AVFrame> & frm, ID3D11Device * device)
+bool CXPlayerRendererVideo::render(const std::shared_ptr<AVFrame> & frm, const std::string & str)
 {
-    if (nullptr == _gl)
-    {
-        xplayer_log_warn("OpenGL functions pointer is nullptr");
-        return false;
-    }
-
     if (nullptr == frm)
     {
         xplayer_log_warn("Input param is nullptr");
@@ -62,55 +91,25 @@ bool CXPlayerRendererVideo::render(const std::shared_ptr<AVFrame> & frm, ID3D11D
         return false;
     }
 
-    const auto & pol = (*found).second;
-    if (_format.load() != frm->format)
-    {
-        deinitShader();
-        if (!initShader((*found).first))
-        {
-            return false;
-        }
-        _format.store((*found).first);
-    }
-
-    if (AV_PIX_FMT_D3D11 == frm->format || AV_PIX_FMT_D3D11VA_VLD == frm->format)
-    {
-        return renderHardwareFrame(device, frm);
-    }
-
-    bool changed = false;
-    if (_img_width.load() != frm->width || _img_height.load() != frm->height)
-    {
-        _img_width.store(frm->width);
-        _img_height.store(frm->height);
-        changed = true;
-    }
-
-    _gl->glDisable(GL_BLEND);
-    _gl->glUseProgram(_program);
-    for (int i = 0; i < pol.plane_cnt; ++i)
-    {
-        const auto & pl = pol.planes[i];
-        const int uw = pl.upload_w(frm->width);
-        const int uh = pl.upload_h(frm->height);
-        _gl->glActiveTexture(GL_TEXTURE0 + i);
-        _gl->glBindTexture(GL_TEXTURE_2D, _textures[i]);
-        if (changed)
-            _gl->glTexImage2D(GL_TEXTURE_2D, 0, pl.ifmt, uw, uh, 0, pl.fmt, GL_UNSIGNED_BYTE, frm->data[i]);
-        else
-            _gl->glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, uw, uh, pl.fmt, GL_UNSIGNED_BYTE, frm->data[i]);
-        if (_locs[i] >= 0)
-            _gl->glUniform1i(_locs[i], i);
-    }
-    //if (_color_space_loc >= 0) 
-    //    glUniform1i(_color_space_loc, 0);
-
-    _gl->glBindVertexArray(_vao);
-    _gl->glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
-    _gl->glBindVertexArray(0);
-    _gl->glUseProgram(0);
+    _frms.push(frm);
+    _cond.notify_one();
 
     return true;
+}
+
+void CXPlayerRendererVideo::resize(int width, int height)
+{
+    if (_wnd_width.load() != width || _wnd_height.load() != height)
+    {
+        _wnd_width.store(width);
+        _wnd_height.store(height);
+        _wnd_changed.store(true);
+    }
+}
+
+void CXPlayerRendererVideo::clear()
+{
+    _frms.clear();
 }
 
 void CXPlayerRendererVideo::supportedPixelFormat(std::vector<AVPixelFormat> & formats)
@@ -138,8 +137,8 @@ void CXPlayerRendererVideo::initPolicies()
     _policies[AV_PIX_FMT_P010].plane_cnt = 2;
     _policies[AV_PIX_FMT_P010].fs_path = "shaders/xplayer_p010.fs";
     _policies[AV_PIX_FMT_P010].planes = {
-        { 1, 1, 1, 1, GL_LUMINANCE_ALPHA, GL_LUMINANCE_ALPHA, 2, "xplayer_TextureY"  },
-        { 2, 2, 2, 2, GL_RGBA,            GL_RGBA,            4, "xplayer_TextureUV" }
+        { 1, 1, 1, 1, GL_R8,   GL_RED,  2, "xplayer_TextureY"  },
+        { 2, 2, 2, 2, GL_RGBA, GL_RGBA, 4, "xplayer_TextureUV" }
     };
 
     // NV12
@@ -186,11 +185,12 @@ void CXPlayerRendererVideo::initPolicies()
     packed(AV_PIX_FMT_YVYU422, "shaders/xplayer_yvyu.fs");
 }
 
-bool CXPlayerRendererVideo::initWglInteropEntries()
+bool CXPlayerRendererVideo::initWGLEntries()
 {
     if (wglDXOpenDeviceNV && wglDXRegisterObjectNV && wglDXUnlockObjectsNV)
         return true;
 
+    wglCreateContextAttribsARB = (PFNWGLCREATECONTEXTATTRIBSARBPROC)wglGetProcAddress("wglCreateContextAttribsARB");
     wglDXOpenDeviceNV = (PFNWGLDXOPENDEVICENVPROC)wglGetProcAddress("wglDXOpenDeviceNV");
     wglDXRegisterObjectNV = (PFNWGLDXREGISTEROBJECTNVPROC)wglGetProcAddress("wglDXRegisterObjectNV");
     wglDXUnregisterObjectNV = (PFNWGLDXUNREGISTEROBJECTNVPROC)wglGetProcAddress("wglDXUnregisterObjectNV");
@@ -199,7 +199,7 @@ bool CXPlayerRendererVideo::initWglInteropEntries()
     wglDXUnlockObjectsNV = (PFNWGLDXUNLOCKOBJECTSNVPROC)wglGetProcAddress("wglDXUnlockObjectsNV");
     wglDXCloseDeviceNV = (PFNWGLDXCLOSEDEVICENVPROC)wglGetProcAddress("wglDXCloseDeviceNV");
 
-    if (!wglDXOpenDeviceNV || !wglDXRegisterObjectNV || !wglDXUnlockObjectsNV)
+    if (!wglCreateContextAttribsARB || !wglDXOpenDeviceNV || !wglDXRegisterObjectNV || !wglDXUnlockObjectsNV)
     {
         xplayer_log_warn("WGL_NV_DX_interop2 extension not supported");
         return false;
@@ -220,18 +220,18 @@ bool CXPlayerRendererVideo::initShader(AVPixelFormat format)
     const auto & pol = (*found).second;
 
     // 顶点着色器
-    GLuint vs = xgl::compileShader(_gl, GL_VERTEX_SHADER, "shaders/xplayer_common.vs");
+    GLuint vs = xgl::compileShader(GL_VERTEX_SHADER, "shaders/xplayer_common.vs");
     if (0 == vs)
     {
         xplayer_log_warn("Compile shader file 'shaders/xplayer_common.vs' failed");
         return false;
     }
 
-    GLuint fs = xgl::compileShader(_gl, GL_FRAGMENT_SHADER, pol.fs_path);
+    GLuint fs = xgl::compileShader(GL_FRAGMENT_SHADER, pol.fs_path);
     if (0 == fs)
     {
         xplayer_log_warn("Compile shader file '%s' failed", pol.fs_path.c_str());
-        _gl->glDeleteShader(vs);
+        glDeleteShader(vs);
         return false;
     }
 
@@ -239,9 +239,9 @@ bool CXPlayerRendererVideo::initShader(AVPixelFormat format)
         { _vertex_loc,  "xplayer_Position" },
         { _texture_loc, "xplayer_TextureIn" }
     };
-    _program = xgl::linkProgram(_gl, vs, fs, attribs);
-    _gl->glDeleteShader(vs);
-    _gl->glDeleteShader(fs);
+    _program = xgl::linkProgram(vs, fs, attribs);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
     if (0 == _program)
     {
         xplayer_log_warn("Link video shader program failed");
@@ -250,13 +250,13 @@ bool CXPlayerRendererVideo::initShader(AVPixelFormat format)
 
     for (int i = 0; i < pol.plane_cnt; i++)
     {
-        _locs[i] = _gl->glGetUniformLocation(_program, pol.planes[i].uniform_name.c_str());
+        _locs[i] = glGetUniformLocation(_program, pol.planes[i].uniform_name.c_str());
     }
 
-    if (!xgl::initTextures(_gl, _textures, pol.plane_cnt))
+    if (!xgl::initTextures(_textures, pol.plane_cnt))
     {
         xplayer_log_warn("Init font texture failed");
-        _gl->glDeleteProgram(_program);
+        glDeleteProgram(_program);
         _program = 0;
         return false;
     }
@@ -268,11 +268,11 @@ void CXPlayerRendererVideo::deinitShader()
 {
     if (0 != _program)
     {
-        _gl->glDeleteProgram(_program);
+        glDeleteProgram(_program);
         _program = 0;
     }
 
-    xgl::deinitTextures(_gl, _textures);
+    xgl::deinitTextures(_textures);
 
     memset(_locs, -1, sizeof(_locs));
 }
@@ -289,53 +289,53 @@ void CXPlayerRendererVideo::initVertices()
          1.0f,  1.0f, 0.0f, 1.0f, 0.0f
     };
 
-    const uint indices[] =
+    const GLuint indices[] =
     {
         0, 1, 2,
         1, 2, 3
     };
 
-    _gl->glGenVertexArrays(1, &_vao);
-    _gl->glGenBuffers(1, &_vbo);
-    _gl->glGenBuffers(1, &_ebo);
+    glGenVertexArrays(1, &_vao);
+    glGenBuffers(1, &_vbo);
+    glGenBuffers(1, &_ebo);
 
-    _gl->glBindVertexArray(_vao);
+    glBindVertexArray(_vao);
 
-    _gl->glBindBuffer(GL_ARRAY_BUFFER, _vbo);
-    _gl->glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, _vbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
 
-    _gl->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _ebo);
-    _gl->glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
 
     // 位置属性 (location = 0)
-    _gl->glVertexAttribPointer(_vertex_loc, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void *)0);
-    _gl->glEnableVertexAttribArray(_vertex_loc);
+    glVertexAttribPointer(_vertex_loc, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void *)0);
+    glEnableVertexAttribArray(_vertex_loc);
 
     // 纹理坐标属性 (location = 1)
-    _gl->glVertexAttribPointer(_texture_loc, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void *)(3 * sizeof(float)));
-    _gl->glEnableVertexAttribArray(_texture_loc);
+    glVertexAttribPointer(_texture_loc, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void *)(3 * sizeof(float)));
+    glEnableVertexAttribArray(_texture_loc);
 
-    _gl->glBindBuffer(GL_ARRAY_BUFFER, 0);
-    _gl->glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindVertexArray(0);
 }
 
 void CXPlayerRendererVideo::deinitVertices()
 {
     if (0 != _vao)
     {
-        _gl->glDeleteVertexArrays(1, &_vao);
+        glDeleteVertexArrays(1, &_vao);
         _vao = 0;
     }
 
     if (0 != _vbo)
     {
-        _gl->glDeleteBuffers(1, &_vbo);
+        glDeleteBuffers(1, &_vbo);
         _vbo = 0;
     }
 
     if (0 != _ebo)
     {
-        _gl->glDeleteBuffers(1, &_ebo);
+        glDeleteBuffers(1, &_ebo);
         _ebo = 0;
     }
 }
@@ -348,12 +348,12 @@ bool CXPlayerRendererVideo::openDX11Device(ID3D11Device * device)
         return false;
     }
 
-    if (nullptr != _d3d11_device)
-    {
-        if (device == _d3d11_device)
-            return true;
-        xplayer_log_info("Device changed, will reopen");
-    }
+    //if (nullptr != _d3d11_device)
+    //{
+    //    if (device == _d3d11_device)
+    //        return true;
+    //    xplayer_log_info("Device changed, will reopen");
+    //}
 
     releaseInterop();
     releaseVideoProcessor();
@@ -385,7 +385,7 @@ bool CXPlayerRendererVideo::openDX11Device(ID3D11Device * device)
 
     if (!_wgl_device)
     {
-        if (!initWglInteropEntries())
+        if (!initWGLEntries())
             return false;
         _wgl_device = wglDXOpenDeviceNV(_d3d11_device);
         if (!_wgl_device)
@@ -522,7 +522,7 @@ void CXPlayerRendererVideo::releaseInterop()
 
     if (_wgl_texture)
     {
-        _gl->glDeleteTextures(1, &_wgl_texture);
+        glDeleteTextures(1, &_wgl_texture);
         _wgl_texture = 0;
     }
     _interop_registered = false;
@@ -575,6 +575,67 @@ void CXPlayerRendererVideo::setColorSpace(const std::shared_ptr<AVFrame> & frm)
     _color_range = frm->color_range;
 }
 
+bool CXPlayerRendererVideo::renderSoftwareFrame(const std::shared_ptr<AVFrame> & frm)
+{
+    if (nullptr == frm)
+    {
+        xplayer_log_warn("Input param is nullptr");
+        return false;
+    }
+
+    auto found = _policies.find(static_cast<AVPixelFormat>(frm->format));
+    if (_policies.end() == found)
+    {
+        xplayer_log_warn("Unsupported pixel format: %d", frm->format);
+        return false;
+    }
+
+    const auto & pol = (*found).second;
+    if (_format.load() != frm->format)
+    {
+        deinitShader();
+        if (!initShader((*found).first))
+        {
+            return false;
+        }
+        _format.store((*found).first);
+    }
+
+    bool changed = false;
+    if (_img_width.load() != frm->width || _img_height.load() != frm->height)
+    {
+        _img_width.store(frm->width);
+        _img_height.store(frm->height);
+        changed = true;
+    }
+
+    glDisable(GL_BLEND);
+    glUseProgram(_program);
+    for (int i = 0; i < pol.plane_cnt; ++i)
+    {
+        const auto & pl = pol.planes[i];
+        const int uw = pl.upload_w(frm->width);
+        const int uh = pl.upload_h(frm->height);
+        glActiveTexture(GL_TEXTURE0 + i);
+        glBindTexture(GL_TEXTURE_2D, _textures[i]);
+        if (changed)
+            glTexImage2D(GL_TEXTURE_2D, 0, pl.ifmt, uw, uh, 0, pl.fmt, GL_UNSIGNED_BYTE, frm->data[i]);
+        else
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, uw, uh, pl.fmt, GL_UNSIGNED_BYTE, frm->data[i]);
+        if (_locs[i] >= 0)
+            glUniform1i(_locs[i], i);
+    }
+    //if (_color_space_loc >= 0) 
+    //    glUniform1i(_color_space_loc, 0);
+
+    glBindVertexArray(_vao);
+    glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+    glBindVertexArray(0);
+    glUseProgram(0);
+
+    return true;
+}
+
 bool CXPlayerRendererVideo::renderHardwareFrame(ID3D11Device * device, const std::shared_ptr<AVFrame> & frm)
 {
     if (nullptr == device)
@@ -583,8 +644,8 @@ bool CXPlayerRendererVideo::renderHardwareFrame(ID3D11Device * device, const std
         return false;
     }
 
-    if (!openDX11Device(device))
-        return false;
+    //if (!openDX11Device(device))
+    //    return false;
 
     // 1. 提取 D3D11 纹理数组和切片索引
     ID3D11Texture2D * src_tex = reinterpret_cast<ID3D11Texture2D *>(frm->data[0]);
@@ -634,10 +695,10 @@ bool CXPlayerRendererVideo::renderHardwareFrame(ID3D11Device * device, const std
     // 3) interop 注册（仅首次），一张 RGBA
     if (!_interop_registered)
     {
-        _gl->glGenTextures(1, &_wgl_texture);
-        _gl->glBindTexture(GL_TEXTURE_2D, _wgl_texture);
+        glGenTextures(1, &_wgl_texture);
+        glBindTexture(GL_TEXTURE_2D, _wgl_texture);
         _wgl_handle = wglDXRegisterObjectNV(_wgl_device, _d3d11_tex, _wgl_texture, GL_TEXTURE_2D, WGL_ACCESS_READ_ONLY_NV);
-        _gl->glBindTexture(GL_TEXTURE_2D, 0);
+        glBindTexture(GL_TEXTURE_2D, 0);
         if (!_wgl_handle)
             return false;
         _interop_registered = true;
@@ -647,21 +708,162 @@ bool CXPlayerRendererVideo::renderHardwareFrame(ID3D11Device * device, const std
     if (!wglDXLockObjectsNV(_wgl_device, 1, objs))
         return false;
 
-    _gl->glDisable(GL_BLEND);
-    _gl->glUseProgram(_program);
+    glDisable(GL_BLEND);
+    glUseProgram(_program);
 
-    _gl->glActiveTexture(GL_TEXTURE0);
-    _gl->glBindTexture(GL_TEXTURE_2D, _wgl_texture);
-    if (_locs[0] >= 0) _gl->glUniform1i(_locs[0], 0);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, _wgl_texture);
+    if (_locs[0] >= 0) glUniform1i(_locs[0], 0);
 
-    _gl->glBindVertexArray(_vao);
-    _gl->glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
-    _gl->glBindVertexArray(0);
+    glBindVertexArray(_vao);
+    glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+    glBindVertexArray(0);
 
-    _gl->glUseProgram(0);
-    _gl->glActiveTexture(GL_TEXTURE0);
+    glUseProgram(0);
+    glActiveTexture(GL_TEXTURE0);
 
     wglDXUnlockObjectsNV(_wgl_device, 1, objs);
 
     return true;
+}
+
+bool CXPlayerRendererVideo::initWGL()
+{
+    HGLRC tmp = wglCreateContext(_hdc);
+    if (!tmp)
+    {
+        xplayer_log_error("wglCreateContext failed");
+        return false;
+    }
+    if (!wglMakeCurrent(_hdc, tmp))
+    {
+        xplayer_log_error("wglMakeCurrent failed");
+        wglDeleteContext(tmp);
+        return false;
+    }
+
+    if (!initWGLEntries())
+    {
+        xplayer_log_warn("initWGLEntries failed");
+        return false;
+    }
+
+    int attribs[] = {
+            WGL_CONTEXT_MAJOR_VERSION_ARB, 3,
+            WGL_CONTEXT_MINOR_VERSION_ARB, 3,
+            WGL_CONTEXT_PROFILE_MASK_ARB, WGL_CONTEXT_CORE_PROFILE_BIT_ARB,
+            0 // 必须以 0 结尾
+    };
+
+    HGLRC ctx = wglCreateContextAttribsARB(_hdc, 0, attribs);
+    if (ctx)
+    {
+        // 成功创建 3.3 上下文，解除并销毁 1.1 临时上下文
+        wglMakeCurrent(nullptr, nullptr);
+        wglDeleteContext(tmp);
+
+        // 激活新上下文
+        if (!wglMakeCurrent(_hdc, ctx))
+        {
+            xplayer_log_error("wglMakeCurrent failed");
+            wglDeleteContext(ctx);
+            return false;
+        }
+        _hglrc = ctx;
+        xplayer_log_info("Use opengl V3.3");
+    }
+    else
+    {
+        _hglrc = tmp;
+        xplayer_log_info("Use opengl V1.1");
+    }
+
+    if (!gladLoadGLLoader((GLADloadproc)xglGetProcAddress))
+        return false;
+
+    return true;
+}
+
+void CXPlayerRendererVideo::deinitWGL()
+{
+    wglMakeCurrent(nullptr, nullptr);
+    if (_hglrc)
+    {
+        wglDeleteContext(_hglrc);
+        _hglrc = nullptr;
+    }
+
+    if (_hdc)
+    {
+        ReleaseDC(_hwnd, _hdc);
+        _hwnd = nullptr;
+        _hdc = nullptr;
+    }
+}
+
+void CXPlayerRendererVideo::renderThr()
+{
+    if (!initWGL())
+    {
+        xplayer_log_warn("initWGL failed");
+        return;
+    }
+
+    if (!initShader(_format.load()))
+    {
+        xplayer_log_warn("initShader failed, format is %d", _format.load());
+        return;
+    }
+
+    initVertices();
+
+    if (!openDX11Device(_d3d11_device))
+        return;
+
+    glViewport(0, 0, _wnd_width.load(), _wnd_height.load());
+
+    while (_is_running.load())
+    {
+        std::unique_lock lck(_mtx);
+        _cond.wait(lck);
+
+        if (_wnd_changed.load())
+        {
+            glViewport(0, 0, _wnd_width.load(), _wnd_height.load());
+            _wnd_changed.store(false);
+        }
+
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+        std::shared_ptr<AVFrame> frm;
+        if (!_frms.pop(frm))
+            continue;
+
+        if (AV_PIX_FMT_D3D11 == frm->format || AV_PIX_FMT_D3D11VA_VLD == frm->format)
+            renderHardwareFrame(_d3d11_device, frm);
+        else
+            renderSoftwareFrame(frm);
+        SwapBuffers(_hdc);
+    }
+
+    deinitShader();
+    deinitVertices();
+    deinitWGL();
+}
+
+void * CXPlayerRendererVideo::xglGetProcAddress(const char * name)
+{
+    // 首先尝试通过 wglGetProcAddress 获取（适用于 1.2+ 扩展函数）
+    void * func = (void *)wglGetProcAddress(name);
+    if (func != nullptr)
+        return func;
+
+    // 如果 wglGetProcAddress 返回 NULL，说明可能是 OpenGL 1.1 的内置函数
+    // 此时需要从 opengl32.dll 中通过 GetProcAddress 获取
+    static HMODULE hmodule = LoadLibraryA("opengl32.dll");
+    if (hmodule)
+    {
+        func = (void *)GetProcAddress(hmodule, name);
+    }
+    return func;
 }
