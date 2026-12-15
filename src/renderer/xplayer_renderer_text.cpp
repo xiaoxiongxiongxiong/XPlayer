@@ -1,18 +1,20 @@
-﻿#include "xplayer_renderer_text.h"
+﻿#include "glad/glad.h"
+#include "xplayer_renderer_text.h"
 
-#include <QOpenGLFunctions_3_0>
 #include "SDL2/SDL_ttf.h"
 
+#include "xplayer_config.h"
 #include "xplayer_log.h"
 #include "xplayer_renderer_utils.h"
 
-CXPlayerRendererText::CXPlayerRendererText(QOpenGLFunctions_3_0 * gl):
-    _gl(gl)
-{
-}
+CXPlayerRendererText::CXPlayerRendererText() = default;
+CXPlayerRendererText::~CXPlayerRendererText() = default;
 
-bool CXPlayerRendererText::open(const std::string & path, int size)
+bool CXPlayerRendererText::open()
 {
+    auto path = CXPlayerConfig::uniqueInstance().get<xplayer_font_path_t>();
+    auto size = CXPlayerConfig::uniqueInstance().get<xplayer_font_size_t>();
+
     if (!initFont(path, size))
         return false;
 
@@ -28,12 +30,6 @@ bool CXPlayerRendererText::open(const std::string & path, int size)
 
 void CXPlayerRendererText::close()
 {
-    if (nullptr == _gl)
-    {
-        xplayer_log_warn("OpenGL functions pointer is nullptr");
-        return;
-    }
-
     if (nullptr != _ctx)
     {
         TTF_CloseFont(_ctx);
@@ -42,41 +38,30 @@ void CXPlayerRendererText::close()
 
     if (0 != _program)
     {
-        _gl->glDeleteProgram(_program);
+        glDeleteProgram(_program);
         _program = 0;
     }
 
     std::vector<GLuint> textures = { _texture };
     xgl::deinitTextures(textures);
+    _texture = 0;
 
     deinitVertices();
-
-    _path.clear();
-    _size = 0;
 }
 
-bool CXPlayerRendererText::render(int width, int height, const std::string & str, const xplayer_color_t & color)
+bool CXPlayerRendererText::render(int width, int height, const std::string & str)
 {
     if (str.empty() || nullptr == _ctx)
         return true;
 
-    if (nullptr == _gl)
-    {
-        xplayer_log_warn("OpenGL functions pointer is nullptr");
-        return false;
-    }
+    SDL_Color font_color = { 0 };
+    glUseProgram(_program);
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, _texture);
+    glUniform1i(_loc_text, 3);
+    setColor(font_color);
 
-    _gl->glUseProgram(_program);
-    _gl->glActiveTexture(GL_TEXTURE3);
-    _gl->glBindTexture(GL_TEXTURE_2D, _texture);
-    _gl->glUniform1i(_loc_text, 3);
-    const auto r = static_cast<float>(color.red) / 255.f;
-    const auto g = static_cast<float>(color.green) / 255.f;
-    const auto b = static_cast<float>(color.blue) / 255.f;
-    const auto a = static_cast<float>(color.alpha) / 255.f;
-    _gl->glUniform4f(_loc_color, r, g, b, a);
-
-    _gl->glBindVertexArray(_vao);
+    glBindVertexArray(_vao);
 
     // 行距
     const float line_space = 12.0f;
@@ -86,13 +71,7 @@ bool CXPlayerRendererText::render(int width, int height, const std::string & str
     const auto screen_ratio_y = 2.0f / static_cast<float>(height);
     float cur_height = margin;
 
-    TTF_SetFontSize(_ctx, _size);
-
-    SDL_Color font_color = { 0 };
-    font_color.r = static_cast<uint8_t>(color.red);
-    font_color.g = static_cast<uint8_t>(color.green);
-    font_color.b = static_cast<uint8_t>(color.blue);
-    font_color.a = static_cast<uint8_t>(color.alpha);
+    TTF_SetFontSize(_ctx, CXPlayerConfig::uniqueInstance().get<xplayer_font_size_t>());
 
     std::string val;
     std::istringstream iss(str);
@@ -117,12 +96,12 @@ bool CXPlayerRendererText::render(int width, int height, const std::string & str
         else
             pixel_format = GL_BGRA;
 
-        _gl->glPixelStorei(GL_UNPACK_ALIGNMENT, 1); // 允许非4字节对齐
-        _gl->glPixelStorei(GL_UNPACK_ROW_LENGTH, surface->pitch / 4); // 告诉 OpenGL 每行有多少像素
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1); // 允许非4字节对齐
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, surface->pitch / 4); // 告诉 OpenGL 每行有多少像素
 
-        _gl->glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sw, sh, 0, pixel_format, GL_UNSIGNED_BYTE, surface->pixels);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sw, sh, 0, pixel_format, GL_UNSIGNED_BYTE, surface->pixels);
 
-        _gl->glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 
         SDL_FreeSurface(surface);
 
@@ -139,17 +118,17 @@ bool CXPlayerRendererText::render(int width, int height, const std::string & str
             x_start, y_bottom, 0.0f, 0.0f, 1.0f  // 3: 左下
         };
 
-        _gl->glBindBuffer(GL_ARRAY_BUFFER, _vbo);
+        glBindBuffer(GL_ARRAY_BUFFER, _vbo);
         // 使用 glBufferSubData 比 glBufferData 更安全，不需要重新分配内存
-        _gl->glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
 
-        _gl->glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
 
         cur_height += (line_space + sh);
     }
 
-    _gl->glBindVertexArray(0);
-    _gl->glUseProgram(0);
+    glBindVertexArray(0);
+    glUseProgram(0);
 
     return true;
 }
@@ -174,12 +153,6 @@ bool CXPlayerRendererText::initFont(const std::string & path, int size)
 
 bool CXPlayerRendererText::initGL()
 {
-    if (nullptr == _gl)
-    {
-        xplayer_log_warn("OpenGL functions pointer is nullptr");
-        return false;
-    }
-
     // 顶点着色器
     GLuint vs = xgl::compileShader(GL_VERTEX_SHADER, "shaders/xplayer_common.vs");
     if (0 == vs)
@@ -193,34 +166,34 @@ bool CXPlayerRendererText::initGL()
     if (0 == fs)
     {
         xplayer_log_warn("Compile shader file 'shaders/xplayer_text.fs' failed");
-        _gl->glDeleteShader(vs);
+        glDeleteShader(vs);
         return false;
     }
 
-    _gl->glEnable(GL_BLEND);
-    _gl->glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
     std::map<GLuint, std::string> attribs = {
         { _vertex_loc,  "xplayer_Position" },
         { _texture_loc, "xplayer_TextureIn" }
     };
     _program = xgl::linkProgram(vs, fs, attribs);
-    _gl->glDeleteShader(vs);
-    _gl->glDeleteShader(fs);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
     if (0 == _program)
     {
         xplayer_log_warn("Link text shader program failed");
         return false;
     }
 
-    _loc_text = _gl->glGetUniformLocation(_program, "xplayer_TextureStr");
-    _loc_color = _gl->glGetUniformLocation(_program, "xplayer_FontColor");
+    _loc_text = glGetUniformLocation(_program, "xplayer_TextureStr");
+    _loc_color = glGetUniformLocation(_program, "xplayer_FontColor");
 
     std::vector<GLuint> textures;
     if (!xgl::initTextures(textures, 1))
     {
         xplayer_log_warn("Init font texture failed");
-        _gl->glDeleteProgram(_program);
+        glDeleteProgram(_program);
         _program = 0;
         return false;
     }
@@ -233,51 +206,67 @@ bool CXPlayerRendererText::initGL()
 
 void CXPlayerRendererText::initVertices()
 {
-    const uint indices[] =
+    const GLuint indices[] =
     {
         0, 1, 3,
         1, 2, 3
     };
 
     // 字体
-    _gl->glGenVertexArrays(1, &_vao);
-    _gl->glGenBuffers(1, &_vbo);
-    _gl->glGenBuffers(1, &_ebo);
+    glGenVertexArrays(1, &_vao);
+    glGenBuffers(1, &_vbo);
+    glGenBuffers(1, &_ebo);
 
-    _gl->glBindVertexArray(_vao);
+    glBindVertexArray(_vao);
 
-    _gl->glBindBuffer(GL_ARRAY_BUFFER, _vbo);
-    _gl->glBufferData(GL_ARRAY_BUFFER, 4 * 5 * sizeof(float), nullptr, GL_STATIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, _vbo);
+    glBufferData(GL_ARRAY_BUFFER, 4 * 5 * sizeof(float), nullptr, GL_STATIC_DRAW);
 
-    _gl->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _ebo);
-    _gl->glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
 
-    _gl->glVertexAttribPointer(_vertex_loc, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void *)0);
-    _gl->glEnableVertexAttribArray(_vertex_loc);
+    glVertexAttribPointer(_vertex_loc, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void *)0);
+    glEnableVertexAttribArray(_vertex_loc);
 
-    _gl->glVertexAttribPointer(_texture_loc, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void *)(3 * sizeof(float)));
-    _gl->glEnableVertexAttribArray(_texture_loc);
+    glVertexAttribPointer(_texture_loc, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void *)(3 * sizeof(float)));
+    glEnableVertexAttribArray(_texture_loc);
 
-    _gl->glBindVertexArray(0); // 解绑字体 VAO
+    glBindVertexArray(0); // 解绑字体 VAO
 }
 
 void CXPlayerRendererText::deinitVertices()
 {
     if (0 != _vao)
     {
-        _gl->glDeleteVertexArrays(1, &_vao);
+        glDeleteVertexArrays(1, &_vao);
         _vao = 0;
     }
 
     if (0 != _vbo)
     {
-        _gl->glDeleteBuffers(1, &_vbo);
+        glDeleteBuffers(1, &_vbo);
         _vbo = 0;
     }
 
     if (0 != _ebo)
     {
-        _gl->glDeleteBuffers(1, &_ebo);
+        glDeleteBuffers(1, &_ebo);
         _ebo = 0;
     }
+}
+
+void CXPlayerRendererText::setColor(SDL_Color & c)
+{
+    auto color = CXPlayerConfig::uniqueInstance().get<xplayer_font_color_t>();
+
+    c.r = static_cast<uint8_t>(color.red);
+    c.g = static_cast<uint8_t>(color.green);
+    c.b = static_cast<uint8_t>(color.blue);
+    c.a = static_cast<uint8_t>(color.alpha);
+
+    const auto r = static_cast<float>(color.red) / 255.f;
+    const auto g = static_cast<float>(color.green) / 255.f;
+    const auto b = static_cast<float>(color.blue) / 255.f;
+    const auto a = static_cast<float>(color.alpha) / 255.f;
+    glUniform4f(_loc_color, r, g, b, a);
 }

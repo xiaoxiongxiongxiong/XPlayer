@@ -3,22 +3,22 @@
 
 #include "xplayer_definitions.h"
 
-class QOpenGLFunctions_3_0;
 typedef struct TTF_Font TTF_Font;
+typedef struct SDL_Color SDL_Color;
 
 class CXPlayerRendererText
 {
 public:
-	CXPlayerRendererText(QOpenGLFunctions_3_0 * gl);
-	~CXPlayerRendererText() = default;
+	CXPlayerRendererText();
+	~CXPlayerRendererText();
 
     // 打开
-    bool open(const std::string & path, int size);
+    bool open();
     // 关闭
     void close();
 
     // 渲染
-    bool render(int width, int height, const std::string & str, const xplayer_color_t & color);
+    bool render(int width, int height, const std::string & str);
 
 private:
     bool initFont(const std::string & path, int size);
@@ -27,15 +27,9 @@ private:
     void initVertices();
     void deinitVertices();
 
-private:
-    QOpenGLFunctions_3_0 * _gl = nullptr;
+    void setColor(SDL_Color & c);
 
-    // 字体路径
-    std::string _path;
-    // 字体大小
-    int _size = 24;
-    // 字体颜色
-    xplayer_color_t _color{};
+private:
     // 字体上下文
     TTF_Font * _ctx = nullptr;
 
