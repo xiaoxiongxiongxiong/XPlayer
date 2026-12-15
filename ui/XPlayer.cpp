@@ -837,10 +837,6 @@ void XPlayer::updateCursorShape(const QPoint & pt)
 void XPlayer::play(const std::string & url)
 {
     m_ptrContext = std::make_shared<CXPlayerSource>();
-
-    //ui.m_wndScreen->setFontPath(CXPlayerConfig::uniqueInstance().get<xplayer_font_path_t>());
-    //ui.m_wndScreen->setFontSize(CXPlayerConfig::uniqueInstance().get<xplayer_font_size_t>());
-    //ui.m_wndScreen->setFontColor(CXPlayerConfig::uniqueInstance().get<xplayer_font_color_t>());
     m_ptrContext->setVolume(CXPlayerConfig::uniqueInstance().get<xplayer_audio_volume_t>());
 
     if (!m_ptrContext->open(url))
@@ -1005,9 +1001,6 @@ bool XPlayer::loadConfig()
         strFontPath = path + QStringLiteral("/fonts/微软雅黑.ttc");
         CXPlayerConfig::uniqueInstance().set<xplayer_font_path_t>(strFontPath.toUtf8().toStdString());
     }
-    //ui.m_wndScreen->setFontPath(strFontPath.toUtf8().toStdString());
-    //ui.m_wndScreen->setFontColor(CXPlayerConfig::uniqueInstance().get<xplayer_font_color_t>());
-    //ui.m_wndScreen->setFontSize(CXPlayerConfig::uniqueInstance().get<xplayer_font_size_t>());
 
     m_pVodWidget->loadRecord(strVodPath);
     m_pLiveWidget->loadRecord(strLivePath);
