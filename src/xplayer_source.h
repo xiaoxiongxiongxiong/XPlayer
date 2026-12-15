@@ -46,6 +46,8 @@ public:
     // 获取播放进度
     int64_t progress();
 
+    void resize(int width, int height);
+
     // 选流 -1表示禁用
     bool selectStream(int index, bool is_video);
 

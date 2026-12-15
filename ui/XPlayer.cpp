@@ -319,6 +319,16 @@ void XPlayer::dropEvent(QDropEvent * event)
     play(strFileName.toStdString());
 }
 
+void XPlayer::resizeEvent(QResizeEvent * event)
+{
+    if (m_ptrContext)
+    {
+        int width = 0, height = 0;
+        getDisplaySize(width, height);
+        m_ptrContext->resize(width, height);
+    }
+}
+
 void XPlayer::onBtnClickedMinimize()
 {
     if (Qt::WindowMinimized == this->windowState())
@@ -1052,6 +1062,12 @@ void XPlayer::toggleFullScreen()
         this->show();
         this->activateWindow();
         m_blFullScreen = false;
+    }
+    if (m_ptrContext)
+    {
+        int width = 0, height = 0;
+        getDisplaySize(width, height);
+        m_ptrContext->resize(width, height);
     }
 }
 

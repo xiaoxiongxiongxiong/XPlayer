@@ -30,6 +30,7 @@ protected:
     bool eventFilter(QObject * obj, QEvent * event) override;
     void dragEnterEvent(QDragEnterEvent * event) override;
     void dropEvent(QDropEvent * event) override;
+    void resizeEvent(QResizeEvent * event) override;
 
 private slots:
     void onBtnClickedMinimize();

@@ -231,6 +231,14 @@ int64_t CXPlayerSource::progress()
     return _cur_pos_ms.load();
 }
 
+void CXPlayerSource::resize(int width, int height)
+{
+    if (_video_renderer)
+    {
+        _video_renderer->resize(width, height);
+    }
+}
+
 bool CXPlayerSource::selectStream(int index, bool is_video)
 {
     if (is_video)
