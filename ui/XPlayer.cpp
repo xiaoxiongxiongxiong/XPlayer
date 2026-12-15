@@ -409,8 +409,8 @@ void XPlayer::onBtnClickedLive()
 
 void XPlayer::onBtnClickedFont()
 {
-    //FontWidget fw(ui.m_wndScreen);
-    //fw.exec();
+    FontWidget fw(this);
+    fw.exec();
 }
 
 void XPlayer::onBtnClickedCache()
