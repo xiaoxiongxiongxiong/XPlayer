@@ -17,6 +17,8 @@
 #include "xplayer_definitions.h"
 #include "xplayer_queue.h"
 
+class CXPlayerRendererText;
+
 typedef struct _xplayer_plane_desc_t
 {
     int wd = 1;   // 宽度分离
@@ -43,7 +45,7 @@ class CXPlayerRendererVideo
 {
 public:
     CXPlayerRendererVideo();
-	~CXPlayerRendererVideo() = default;
+	~CXPlayerRendererVideo();
 
     // 初始化
     bool init(int width, int height, const void * data, ID3D11Device * device);
@@ -75,7 +77,8 @@ private:
     void initVertices();
     void deinitVertices();
 
-    bool openDX11Device(ID3D11Device * device);
+    bool openD3D11Device(ID3D11Device * device);
+    void closeD3D11Device();
 
     bool reopenDX11Texture(int width, int height);
     void releaseVideoProcessor();
@@ -90,15 +93,26 @@ private:
     // 软件渲染
     bool renderSoftwareFrame(const std::shared_ptr<AVFrame> & frm);
     // 硬件渲染
-    bool renderHardwareFrame(ID3D11Device * device, const std::shared_ptr<AVFrame> & frm);
+    bool renderHardwareFrame(const std::shared_ptr<AVFrame> & frm);
 
     // 初始化WGL
     bool initWGL();
     // 反初始化
     void deinitWGL();
 
+    // 初始化wgl texture
+    bool initWGLTexture();
+
+    bool initSurface();
+    void deinitSurface();
+
+    // 开始
+    bool startup(ID3D11Device * device);
+    // 清理
+    void cleanup();
+
     // 渲染线程
-    void renderThr();
+    void renderThr(ID3D11Device * device);
 
     static void * xglGetProcAddress(const char * name);
 
@@ -167,7 +181,10 @@ private:
     HWND _hwnd = nullptr;
     HDC _hdc = nullptr;
     HGLRC _hglrc = nullptr;
-    CXPlayerQueue<std::shared_ptr<AVFrame>> _frms;
+    CXPlayerQueue<std::pair<std::shared_ptr<AVFrame>, std::string>> _frms;
+
+    // 字体渲染器
+    std::unique_ptr<CXPlayerRendererText> _text_renderer;
 };
 
 #endif
