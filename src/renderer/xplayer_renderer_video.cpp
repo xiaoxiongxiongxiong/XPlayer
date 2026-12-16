@@ -551,11 +551,6 @@ void CXPlayerRendererVideo::releaseInterop()
         _wgl_handle = nullptr;
     }
 
-    if (_wgl_texture)
-    {
-        glDeleteTextures(1, &_wgl_texture);
-        _wgl_texture = 0;
-    }
     _interop_registered = false;
 }
 
@@ -719,15 +714,13 @@ bool CXPlayerRendererVideo::renderHardwareFrame(const std::shared_ptr<AVFrame> &
     glUseProgram(_program);
 
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, _wgl_texture);
+    glBindTexture(GL_TEXTURE_2D, _textures[0]);
     if (_locs[0] >= 0) glUniform1i(_locs[0], 0);
 
     glBindVertexArray(_vao);
     glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
     glBindVertexArray(0);
-
     glUseProgram(0);
-    glActiveTexture(GL_TEXTURE0);
 
     wglDXUnlockObjectsNV(_wgl_device, 1, objs);
 
@@ -814,9 +807,8 @@ bool CXPlayerRendererVideo::initWGLTexture()
     if (_interop_registered)
         return true;
 
-    glGenTextures(1, &_wgl_texture);
-    glBindTexture(GL_TEXTURE_2D, _wgl_texture);
-    _wgl_handle = wglDXRegisterObjectNV(_wgl_device, _d3d11_tex, _wgl_texture, GL_TEXTURE_2D, WGL_ACCESS_READ_ONLY_NV);
+    glBindTexture(GL_TEXTURE_2D, _textures[0]);
+    _wgl_handle = wglDXRegisterObjectNV(_wgl_device, _d3d11_tex, _textures[0], GL_TEXTURE_2D, WGL_ACCESS_READ_ONLY_NV);
     glBindTexture(GL_TEXTURE_2D, 0);
     if (!_wgl_handle)
     {

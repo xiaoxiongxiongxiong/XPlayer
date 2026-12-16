@@ -136,7 +136,6 @@ private:
     // WGL Interop（只有一张 RGBA 纹理）
     HANDLE _wgl_device = nullptr;
     HANDLE _wgl_handle = nullptr;
-    GLuint _wgl_texture = 0;
     bool _interop_registered = false;
 
     // WGL 函数指针
