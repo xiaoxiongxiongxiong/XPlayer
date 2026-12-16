@@ -182,6 +182,8 @@ private:
     HDC _hdc = nullptr;
     HGLRC _hglrc = nullptr;
     CXPlayerQueue<std::pair<std::shared_ptr<AVFrame>, std::string>> _frms;
+    // 丢弃帧个数
+    std::atomic_int64_t _drop_frms_cnt = { 0 };
 
     // 字体渲染器
     std::unique_ptr<CXPlayerRendererText> _text_renderer;

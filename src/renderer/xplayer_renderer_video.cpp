@@ -81,9 +81,17 @@ bool CXPlayerRendererVideo::render(const std::shared_ptr<AVFrame> & frm, const s
     {
         std::pair<std::shared_ptr<AVFrame>, std::string> tmp;
         _frms.pop(tmp);
+        _drop_frms_cnt++;
     }
 
-    _frms.push(std::make_pair(frm, str));
+    std::string osd = str;
+    if (!osd.empty())
+    {
+        std::string tmp = "\nDrop " + std::to_string(_drop_frms_cnt.load()) + " frames";
+        osd.append(tmp);
+    }
+    
+    _frms.push(std::make_pair(frm, osd));
     _cond.notify_one();
 
     return true;
