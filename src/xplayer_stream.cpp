@@ -2,6 +2,7 @@
 
 extern "C" {
 #include "libavcodec/avcodec.h"
+#include "libavutil/display.h"
 }
 
 #include "xplayer_log.h"
@@ -227,6 +228,25 @@ int64_t CXPlayerStream::timestamp(int64_t timecode)
 int64_t CXPlayerStream::frameDuration()
 {
     return static_cast<int64_t>(1000.0 / av_q2d(_codecpar->framerate));
+}
+
+double CXPlayerStream::getRotation()
+{
+    if (nullptr == _codecpar)
+        return 0.0;
+
+    const auto * sd = av_packet_side_data_get(_codecpar->coded_side_data, _codecpar->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
+    if (nullptr == sd)
+    {
+        xplayer_log_warn("av_packet_side_data_get failed");
+        return 0.0;
+    }
+
+    double theta = av_display_rotation_get(reinterpret_cast<int32_t *>(sd->data));
+    theta = std::fmod(theta, 360.0);
+    if (theta < 0) theta += 360.0;
+
+    return theta;
 }
 
 ID3D11Device * CXPlayerStream::getDevice()

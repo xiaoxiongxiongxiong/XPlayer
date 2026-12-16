@@ -57,6 +57,10 @@ public:
     // 单帧时长
     int64_t frameDuration();
 
+    // 获取旋转角度
+    double getRotation();
+
+    //
     ID3D11Device * getDevice();
 
 private:
