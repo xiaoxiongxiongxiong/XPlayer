@@ -38,7 +38,7 @@ private:
     void serViewPort(int width, int height);
     bool initShaders();
     bool initRenderTargetView();
-    bool createRenderResourceView(UINT width, UINT height);
+    bool createRenderResourceView(const std::shared_ptr<AVFrame> & frm, UINT width, UINT height);
 
 private:
     // D3D11 核心组件

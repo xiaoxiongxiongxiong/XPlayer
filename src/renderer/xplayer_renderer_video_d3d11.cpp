@@ -1,4 +1,9 @@
 #include "xplayer_renderer_video_d3d11.h"
+
+extern "C" {
+#include "libavutil/hwcontext.h"
+}
+
 #include "xplayer_log.h"
 
 CXPlayerRendererVideoD3D11::CXPlayerRendererVideoD3D11()
@@ -125,7 +130,7 @@ bool CXPlayerRendererVideoD3D11::render(const std::shared_ptr<AVFrame> & frm, co
     D3D11_TEXTURE2D_DESC desc = {};
     videoTexture->GetDesc(&desc);
 
-    if (!createRenderResourceView(desc.Width, desc.Height))
+    if (!createRenderResourceView(frm, desc.Width, desc.Height))
     {
         xplayer_log_warn("createRenderResourceView failed");
         return false;
@@ -312,17 +317,20 @@ bool CXPlayerRendererVideoD3D11::initRenderTargetView()
     return true;
 }
 
-bool CXPlayerRendererVideoD3D11::createRenderResourceView(UINT width, UINT height)
+bool CXPlayerRendererVideoD3D11::createRenderResourceView(const std::shared_ptr<AVFrame> & frm, UINT width, UINT height)
 {
     if (_tex)
         return true;
+
+    auto * ctx = reinterpret_cast<AVHWFramesContext *>(frm->hw_frames_ctx->data);
+    bool is_nv12 = ctx->sw_format == AV_PIX_FMT_NV12;
 
     D3D11_TEXTURE2D_DESC desc = {};
     desc.Width = width;
     desc.Height = height;
     desc.MipLevels = 1;
     desc.ArraySize = 2;  // Y plane + UV plane
-    desc.Format = DXGI_FORMAT_NV12;  // ★ 用 NV12，不用 420_OPAQUE
+    desc.Format = is_nv12 ? DXGI_FORMAT_NV12 : DXGI_FORMAT_P010;
     desc.SampleDesc.Count = 1;
     desc.SampleDesc.Quality = 0;
     desc.Usage = D3D11_USAGE_DEFAULT;
@@ -340,7 +348,7 @@ bool CXPlayerRendererVideoD3D11::createRenderResourceView(UINT width, UINT heigh
     // 创建 SRV (Y 和 UV)
     // Y Plane SRV (Slice 0)
     D3D11_SHADER_RESOURCE_VIEW_DESC srv_y = {};
-    srv_y.Format = DXGI_FORMAT_R8_UNORM;
+    srv_y.Format = is_nv12 ? DXGI_FORMAT_R8_UNORM : DXGI_FORMAT_R16_UNORM;
     srv_y.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
     srv_y.Texture2DArray.MostDetailedMip = 0;
     srv_y.Texture2DArray.MipLevels = 1;
@@ -356,7 +364,7 @@ bool CXPlayerRendererVideoD3D11::createRenderResourceView(UINT width, UINT heigh
 
     // UV Plane SRV (Slice 1)
     D3D11_SHADER_RESOURCE_VIEW_DESC srv_uv = {};
-    srv_uv.Format = DXGI_FORMAT_R8G8_UNORM;
+    srv_uv.Format = is_nv12 ? DXGI_FORMAT_R8G8_UNORM : DXGI_FORMAT_R16G16_UNORM;
     srv_uv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
     srv_uv.Texture2DArray.MostDetailedMip = 0;
     srv_uv.Texture2DArray.MipLevels = 1;
