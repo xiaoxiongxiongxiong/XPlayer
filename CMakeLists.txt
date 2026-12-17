@@ -21,7 +21,6 @@ find_package(Qt6
         Core
         Gui
         Widgets
-        OpenGLWidgets
 )
 qt_standard_project_setup()
 
@@ -79,7 +78,7 @@ target_link_libraries(${PROJECT_NAME}
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets
-        Qt6::OpenGLWidgets
+        d3dcompiler
         avutil
         avformat
         avcodec

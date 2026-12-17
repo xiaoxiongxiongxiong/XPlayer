@@ -170,13 +170,19 @@ bool CXPlayerSource::play(const void * data, int width, int height, const std::s
         return false;
     }
 
+    _video_renderer = CXPlayerRendererVideoFactory::create(_specs.video_renderer);
+    if (nullptr == _video_renderer)
+    {
+        xplayer_log_error("Create CXPlayerRendererVideo instance failed");
+        return false;
+    }
+
     std::vector<AVPixelFormat> formats;
-    CXPlayerRendererVideo video_renderer;
-    video_renderer.supportedPixelFormat(formats);
+    _video_renderer->supportPixelFormats(formats);
 
     for (const auto & si : _streams)
     {
-        if (!si.second->prepare(formats))
+        if (!si.second->prepare(_specs, formats))
         {
             xplayer_log_warn("Stream '%d' prepare failed in url %s", si.first, _name.c_str());
             return false;
@@ -336,20 +342,10 @@ void CXPlayerSource::destroyStreams()
 
 bool CXPlayerSource::initVideoRenderer(const void * data, int width, int height)
 {
-    if (nullptr != _video_renderer)
-        return true;
-
-    _video_renderer = std::make_unique<CXPlayerRendererVideo>();
-    if (nullptr == _video_renderer)
-    {
-        xplayer_log_error("Create CXPlayerRendererVideo instance failed");
-        return false;
-    }
-
     if (-1 == _video_stream_index.load())
         return true;
 
-    if (!_video_renderer->init(width, height, data, _streams[_video_stream_index.load()]->getDevice()))
+    if (!_video_renderer->initialize((void *)data, width, height, _streams[_video_stream_index.load()]->getDevice()))
     {
         xplayer_log_warn("Init video renderer failed");
         _video_renderer.reset();
@@ -365,7 +361,7 @@ void CXPlayerSource::deinitVideoRenderer()
     if (nullptr == _video_renderer)
         return;
 
-    _video_renderer->deinit();
+    _video_renderer->shutdown();
     _video_renderer.reset();
     _video_renderer = nullptr;
 }

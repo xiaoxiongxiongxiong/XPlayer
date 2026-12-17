@@ -15,7 +15,7 @@
 class CXPlayerDemuxImpl;
 class CXPlayerStream;
 class CXPlayerAudioRender;
-class CXPlayerRendererVideo;
+class ICXPlayerRendererVideo;
 
 class CXPlayerSource final
 {
@@ -168,7 +168,7 @@ private:
     // 视频流索引
     std::atomic_int _video_stream_index = { -1 };
     // 待渲染视频帧队列
-    std::unique_ptr<CXPlayerRendererVideo> _video_renderer = nullptr;
+    std::unique_ptr<ICXPlayerRendererVideo> _video_renderer = nullptr;
 
     // 上下文
     std::unique_ptr<CXPlayerDemuxImpl> _ctx = nullptr;

@@ -119,11 +119,12 @@ private:
 
     // 视频
     QMenu * m_pmnuVideoTracks = nullptr;
+    QActionGroup * m_grpVideoTracks = nullptr;
     QActionGroup * m_grpVideoDecoders = nullptr;
+    QActionGroup * m_grpVideoRenderers = nullptr;
 
     // 音频
     QMenu * m_pmnuAudioTracks = nullptr;
-    QActionGroup * m_grpVideoTracks = nullptr;
     QActionGroup * m_grpAudioTracks = nullptr;
     QActionGroup * m_grpAudioDevices = nullptr;
 

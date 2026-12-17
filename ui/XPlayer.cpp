@@ -624,11 +624,29 @@ void XPlayer::initVideoMenuBar()
     auto * decoder = decoders->addAction(QStringLiteral("Hardware"));
     decoder->setCheckable(true);
     decoder->setChecked(true);
+    decoder->setData(QVariant::fromValue(XPLAYER_DECODER_HARDWARE));
     m_grpVideoDecoders->addAction(decoder);
 
     decoder = decoders->addAction(QStringLiteral("Software"));
     decoder->setCheckable(true);
+    decoder->setData(QVariant::fromValue(XPLAYER_DECODER_SOFTWARE));
     m_grpVideoDecoders->addAction(decoder);
+
+    // 视频渲染器
+    m_grpVideoRenderers = new QActionGroup(this);
+    m_grpVideoRenderers->setExclusive(true);
+
+    auto * renderers = mnu->addMenu(QStringLiteral("渲染器"));
+    auto * renderer = renderers->addAction(QStringLiteral("D3D11"));
+    renderer->setCheckable(true);
+    renderer->setChecked(true);
+    renderer->setData(QVariant::fromValue(XPLAYER_VIDEO_RENDERER_D3D11));
+    m_grpVideoRenderers->addAction(renderer);
+
+    renderer = renderers->addAction(QStringLiteral("OpengGL"));
+    renderer->setCheckable(true);
+    renderer->setData(QVariant::fromValue(XPLAYER_VIDEO_RENDERER_OPENGL));
+    m_grpVideoRenderers->addAction(renderer);
 
     // 视频轨道
     m_grpVideoTracks = new QActionGroup(this);
