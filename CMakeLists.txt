@@ -1,5 +1,5 @@
 ﻿cmake_minimum_required(VERSION 3.16)
-project(XPlayer LANGUAGES CXX)
+project(XPlayer LANGUAGES C CXX)
 
 include(qt.cmake)
 
@@ -15,12 +15,13 @@ add_compile_options(/utf-8 /W4)
 add_compile_definitions(_CRT_SECURE_NO_WARNINGS=1)
 add_compile_definitions(_SILENCE_CXX17_C_HEADER_DEPRECATION_WARNING)
 
-find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Core)
-find_package(Qt${QT_VERSION_MAJOR}
+find_package(QT NAMES Qt6 REQUIRED COMPONENTS Core)
+find_package(Qt6
     COMPONENTS
         Core
         Gui
         Widgets
+        OpenGLWidgets
 )
 qt_standard_project_setup()
 
@@ -33,13 +34,10 @@ file (GLOB_RECURSE XPLAYER_UI_FILES
     ui/*.ui
 )
 
-if(QT_VERSION VERSION_LESS 6.0)
-    qt5_add_resources(QRC_FILES "resources/XPlayer.qrc")
-else()
-    qt6_add_resources(QRC_FILES "resources/XPlayer.qrc")
-endif()
+qt6_add_resources(QRC_FILES "resources/XPlayer.qrc")
 
 qt_add_executable(${PROJECT_NAME} 
+                  dep/include/glad/glad.c
                   ${XPLAYER_UI_FILES} 
                   ${XPLAYER_SRC_FILES}
                   ${QRC_FILES}
@@ -78,9 +76,10 @@ target_link_directories(${PROJECT_NAME}
 
 target_link_libraries(${PROJECT_NAME}
     PUBLIC
-        Qt${QT_VERSION_MAJOR}::Core
-        Qt${QT_VERSION_MAJOR}::Gui
-        Qt${QT_VERSION_MAJOR}::Widgets
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Widgets
+        Qt6::OpenGLWidgets
         avutil
         avformat
         avcodec
@@ -90,6 +89,7 @@ target_link_libraries(${PROJECT_NAME}
         SDL2
         SDL2_ttf
         SoundTouch
+        Opengl32
 )
 
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD

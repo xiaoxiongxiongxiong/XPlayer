@@ -6,6 +6,7 @@ extern "C" {
 }
 
 #include "utils/xplayer_utils.h"
+#include "utils/xplayer_log.h"
 #include "xplayer_decoder_software.h"
 #include "xplayer_decoder_hardware.h"
 
@@ -21,7 +22,7 @@ bool ICXPlayerDecoder::clear()
 {
     if (nullptr == _ctx)
     {
-        _err = xpu_format_string("Decoder not open yet");
+        xplayer_log_warn("Decoder not open yet");
         return false;
     }
 
@@ -34,31 +35,29 @@ bool ICXPlayerDecoder::send(const AVPacket * pkt)
 {
     if (nullptr == _ctx)
     {
-        _err = xpu_format_string("Decoder not open yet");
+        xplayer_log_warn("Decoder not open yet");
         return false;
     }
 
     int ret = avcodec_send_packet(_ctx, pkt);
     if (0 != ret)
     {
-        char buff[AV_ERROR_MAX_STRING_SIZE] = {};
-        av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        _err = xpu_format_string("%s", buff);
+        xplayer_log_error("%s", xpu_ffmpeg_error(ret).c_str());
         return false;
     }
 
     return true;
 }
 
-bool ICXPlayerDecoder::recv(AVFrame & frm, bool & got, bool & over)
+bool ICXPlayerDecoder::recv(AVFrame * frm, bool & got, bool & over)
 {
     if (nullptr == _ctx)
     {
-        _err = xpu_format_string("Decoder not open yet");
+        xplayer_log_warn("Decoder not open yet");
         return false;
     }
 
-    int ret = avcodec_receive_frame(_ctx, &frm);
+    int ret = avcodec_receive_frame(_ctx, frm);
     if (0 != ret)
     {
         got = false;
@@ -71,13 +70,50 @@ bool ICXPlayerDecoder::recv(AVFrame & frm, bool & got, bool & over)
             over = true;
             return true;
         }
-        char buff[AV_ERROR_MAX_STRING_SIZE] = {};
-        av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        _err = xpu_format_string("%s", buff);
+        xplayer_log_error("%s", xpu_ffmpeg_error(ret).c_str());
         return false;
     }
 
     got = true;
+
+    return true;
+}
+
+bool ICXPlayerDecoder::initCodecContext(const AVCodecParameters * codec_par, const AVCodec *& codec, const std::string & specs)
+{
+    if (nullptr == codec_par)
+    {
+        xplayer_log_warn("Invalid params");
+        return false;
+    }
+
+    if (!_xdp.parse(specs))
+    {
+        xplayer_log_warn("Parse specs '%s' failed", specs.c_str());
+        return false;
+    }
+
+    codec = avcodec_find_decoder(codec_par->codec_id);
+    if (nullptr == codec)
+    {
+        xplayer_log_warn("Find decoder by id '%d' failed", codec_par->codec_id);
+        return false;
+    }
+
+    _ctx = avcodec_alloc_context3(codec);
+    if (nullptr == _ctx)
+    {
+        xplayer_log_error("avcodec_alloc_context3 failed for decoder %d", codec_par->codec_id);
+        return false;
+    }
+
+    int ret = avcodec_parameters_to_context(_ctx, codec_par);
+    if (ret < 0)
+    {
+        xplayer_log_warn("Copy parameters to decoder '%d' failed", codec_par->codec_id);
+        avcodec_free_context(&_ctx);
+        return false;
+    }
 
     return true;
 }

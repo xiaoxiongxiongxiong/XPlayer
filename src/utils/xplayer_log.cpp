@@ -53,9 +53,6 @@ void CXPlayerLog::close()
 
 void CXPlayerLog::write(XPLAYER_LOG_LEVEL level, const char * file, int line, const char * func, const char * fmt, ...)
 {
-    if (!_running.load())
-        return;
-
     va_list vl;
     va_start(vl, fmt);
     write(level, file, line, func, fmt, vl);
@@ -64,6 +61,9 @@ void CXPlayerLog::write(XPLAYER_LOG_LEVEL level, const char * file, int line, co
 
 void CXPlayerLog::write(XPLAYER_LOG_LEVEL level, const char * file, int line, const char * func, const char * fmt, va_list vl)
 {
+    if (!_running.load() || level < _level)
+        return;
+
     xplayer_log_node_t node{};
 
     std::ostringstream oss;

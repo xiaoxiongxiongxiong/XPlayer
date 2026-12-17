@@ -28,8 +28,4 @@ std::string xpu_ms2str(int64_t ms);
 // 获取时间
 int64_t xpu_time_ms();
 
-// 像素格式转换
-XPLAYER_PIXEL_FORMAT_TYPE xpu_f2x(int format);
-int xpu_x2f(XPLAYER_PIXEL_FORMAT_TYPE format);
-
 #endif

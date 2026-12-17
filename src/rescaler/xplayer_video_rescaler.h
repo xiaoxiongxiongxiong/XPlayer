@@ -1,9 +1,6 @@
 ﻿#ifndef __XPLAYER_VIDEO_RESCALER_H__
 #define __XPLAYER_VIDEO_RESCALER_H__
 
-#include <cstdio>
-#include <cstdint>
-#include <cstdbool>
 #include <string>
 
 extern "C" {
@@ -51,8 +48,8 @@ public:
     // 转换
     bool rescale(const AVFrame * in_frm, uint8_t ** data, int * linesize);
 
-    // 错误信息
-    const char * err() const;
+    // 转换
+    bool rescale(const AVFrame * src, AVFrame * dst);
 
 protected:
     // 拷贝数据帧
@@ -75,9 +72,6 @@ private:
 
     // 视频转换器
     SwsContext * _rescaler = nullptr;
-
-    // 错误信息
-    std::string _err;
 };
 
 #endif

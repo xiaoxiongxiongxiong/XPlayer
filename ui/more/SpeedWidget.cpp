@@ -3,6 +3,7 @@
 #include <QPainter>
 #include <QButtonGroup>
 #include <QMouseEvent>
+#include <QPainterPath>
 #include <QStyle>
 
 #include "xplayer_config.h"

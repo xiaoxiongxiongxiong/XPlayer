@@ -8,12 +8,12 @@
 #include <thread>
 
 extern "C" {
-#include "libavutil/frame.h"
 #include "libavcodec/packet.h"
 }
 #include "xplayer_queue.h"
 #include "xplayer_definitions.h"
 
+struct ID3D11Device;
 typedef struct AVCodecParameters AVCodecParameters;
 class ICXPlayerDecoder;
 class CXPlayerFilterBsf;
@@ -32,13 +32,16 @@ public:
     // 销毁
     void uninit();
 
+    // 准备
+    bool prepare(const std::vector<AVPixelFormat> & formats);
+
     // 设置倍速
     void setSpeed(double speed);
 
     // 发包
     bool send(AVPacket & pkt, int64_t ver, const bool & over = false);
     // 收帧
-    bool recv(AVFrame & frm, bool & got, bool & over);
+    bool recv(std::shared_ptr<AVFrame> & frm, bool & got, bool & over);
 
     // 清空缓冲区和解码器内部缓冲
     void clear();
@@ -48,17 +51,17 @@ public:
     // 更新版本
     void updateVersion(int64_t ver);
 
-    // 准备
-    bool prepare(const std::vector<XPLAYER_PIXEL_FORMAT_TYPE> & formats);
-
     // 时间戳
     int64_t timestamp(int64_t timecode);
 
     // 单帧时长
     int64_t frameDuration();
 
-    // 获取最终的像素格式
-    XPLAYER_PIXEL_FORMAT_TYPE getPixelFormat();
+    // 获取旋转角度
+    double getRotation();
+
+    //
+    ID3D11Device * getDevice();
 
 private:
     // 创建过滤器
@@ -90,13 +93,13 @@ private:
     void decodeThr();
 
     // 处理视频帧
-    bool processVideoFrame(const AVFrame & src);
+    bool processVideoFrame(const std::shared_ptr<AVFrame> & src);
 
     // 处理音频帧
-    bool processAudioFrame(const AVFrame & src);
+    bool processAudioFrame(const std::shared_ptr<AVFrame> & src);
 
     // 构造音频帧
-    AVFrame * makeAudioFrame(const AVFrame & src, const uint8_t * data, int len);
+    std::shared_ptr<AVFrame> makeAudioFrame(const std::shared_ptr<AVFrame> & src, const uint8_t * data, int len);
 
     // 重置
     void reset();
@@ -124,7 +127,7 @@ private:
     AVRational _timebase = { 0,1 };
 
     // 支持的像素格式集合
-    std::vector<XPLAYER_PIXEL_FORMAT_TYPE> _formats;
+    std::vector<AVPixelFormat> _formats;
 
     // 解码器
     ICXPlayerDecoder * _decoder = nullptr;
@@ -133,7 +136,7 @@ private:
     // 画幅转换器
     std::unique_ptr<CXPlayerVideoRescaler> _rescaler = nullptr;
     // 最终像素格式
-    std::atomic<XPLAYER_PIXEL_FORMAT_TYPE> _pix_format = { XPLAYER_PIXEL_FORMAT_NONE };
+    std::atomic<AVPixelFormat> _pix_format = { AV_PIX_FMT_NONE };
     // 重采样器
     std::unique_ptr<CXPlayerAudioResampler> _resampler = nullptr;
 
@@ -154,7 +157,7 @@ private:
     // 缓冲帧个数
     int _max_frms = 5;
     // 解码后数据
-    CXPlayerQueue<AVFrame *> _frms;
+    CXPlayerQueue<std::shared_ptr<AVFrame>> _frms;
 
     // 运行标记
     std::atomic_bool _running = { false };

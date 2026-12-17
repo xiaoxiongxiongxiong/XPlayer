@@ -46,9 +46,6 @@ public:
     // 转换
     bool resample(const AVFrame * in_frm, uint8_t ** out_data, int * out_len);
 
-    // 错误信息
-    const char * err() const;
-
 protected:
     // 调整缓冲区大小
     bool resizeCache(int nb_samples);
@@ -74,9 +71,6 @@ private:
 
     // 转换器
     SwrContext * _swr_ctx = nullptr;
-
-    // 错误信息
-    std::string _err;
 };
 
 #endif

@@ -134,7 +134,7 @@ bool CXPlayerDemuxImpl::open(const std::string & url, const std::string & specs,
 
 void CXPlayerDemuxImpl::close()
 {
-    if (nullptr == _ctx)
+    if (nullptr == _ctx || _url.empty())
         return;
 
     std::string url = _url;
@@ -229,7 +229,7 @@ bool CXPlayerDemuxImpl::readPacket(AVPacket & pkt, bool & over)
         return false;
     }
 
-    xplayer_log_debug("Read si: %d, flags: %d, dts: %" PRId64 ", pts: %" PRId64 ", duration: %" PRId64 ", bytes: %d in url %s",
+    xplayer_log_debug("Read si: %d, flags: %d, dts: %" PRId64 ", pts: %" PRId64 ", duration: %" PRId64 ", bytes: %d from url %s",
                       pkt.stream_index, pkt.flags, pkt.dts, pkt.pts, pkt.duration, pkt.size, _url.c_str());
 
     return true;

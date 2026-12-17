@@ -3,6 +3,7 @@
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QListWidget>
 #include <QMenu>
+#include <QActionGroup>
 #include "ui_XPlayer.h"
 
 class QMenuBar;
@@ -25,11 +26,11 @@ protected:
     void mousePressEvent(QMouseEvent * event) override;   // 鼠标点击
     void mouseMoveEvent(QMouseEvent * event) override;    // 鼠标移动
     void mouseReleaseEvent(QMouseEvent * event) override; // 鼠标释放
-    void resizeEvent(QResizeEvent * event) override;
     void timerEvent(QTimerEvent * event) override;
     bool eventFilter(QObject * obj, QEvent * event) override;
     void dragEnterEvent(QDragEnterEvent * event) override;
     void dropEvent(QDropEvent * event) override;
+    void resizeEvent(QResizeEvent * event) override;
 
 private slots:
     void onBtnClickedMinimize();
@@ -58,7 +59,6 @@ private slots:
     void onVolumeButtonEnter();
     void onVolumeChanged(int vol);
     void onLstDbclickedRecord(QListWidgetItem * item);
-    void onVideoRendererTriggered(QAction * action);
     void onVideoTracksTriggered(QAction * action);
     void onAudioTracksTriggered(QAction * action);
 
@@ -120,7 +120,6 @@ private:
     // 视频
     QMenu * m_pmnuVideoTracks = nullptr;
     QActionGroup * m_grpVideoDecoders = nullptr;
-    QActionGroup * m_grpVideoRenderers = nullptr;
 
     // 音频
     QMenu * m_pmnuAudioTracks = nullptr;

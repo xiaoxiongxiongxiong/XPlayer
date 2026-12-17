@@ -1,5 +1,5 @@
-﻿#ifndef __XPLAYER_AUDIO_RENDER_SDL_H__
-#define __XPLAYER_AUDIO_RENDER_SDL_H__
+﻿#ifndef __XPLAYER_RENDERER_AUDIO_H__
+#define __XPLAYER_RENDERER_AUDIO_H__
 
 #include <cstdbool>
 #include <cstdint>
@@ -30,17 +30,11 @@ public:
     // 渲染
     bool renderer(uint8_t * data, int len);
 
-    // 错误信息
-    const char * err() const;
-
 private:
     // audio device id
     uint32_t _dev_id = 0u;
     // 音量
     std::atomic_int _volume = { 64 };
-
-    // 错误信息
-    std::string _err;
 };
 
 #endif

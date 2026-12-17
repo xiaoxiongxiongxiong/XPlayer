@@ -1,5 +1,7 @@
 ﻿#include "xplayer_audio_resampler.h"
+
 #include "utils/xplayer_utils.h"
+#include "utils/xplayer_log.h"
 
 CXPlayerAudioInfo::CXPlayerAudioInfo(AVChannelLayout layout, enum AVSampleFormat fmt, int sample_rate):
     _layout(layout),
@@ -27,19 +29,19 @@ bool CXPlayerAudioResampler::create(const CXPlayerAudioInfo & src, const CXPlaye
 {
     if (src._fmt <= AV_SAMPLE_FMT_NONE || src._fmt >= AV_SAMPLE_FMT_NB)
     {
-        _err = xpu_format_string("Invalid input format: %d!", src._fmt);
+        xplayer_log_warn("Invalid input format: %d!", src._fmt);
         return false;
     }
 
     if (dst._fmt <= AV_SAMPLE_FMT_NONE || dst._fmt >= AV_SAMPLE_FMT_NB)
     {
-        _err = xpu_format_string("Invalid output format: %d!", dst._fmt);
+        xplayer_log_warn("Invalid output format: %d!", dst._fmt);
         return false;
     }
 
     if (dst._layout.nb_channels <= 0)
     {
-        _err = xpu_format_string("Output channels %d is invalid.", dst._layout.nb_channels);
+        xplayer_log_warn("Output channels %d is invalid.", dst._layout.nb_channels);
         return false;
     }
 
@@ -57,18 +59,14 @@ bool CXPlayerAudioResampler::create(const CXPlayerAudioInfo & src, const CXPlaye
                                   &src._layout, _in._fmt, src._sample_rate, 0, nullptr);
     if (0 != ret)
     {
-        char buff[AV_ERROR_MAX_STRING_SIZE] = { 0 };
-        av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        _err = xpu_format_string("swr_init failed, err:%s", buff);
+        xplayer_log_error("swr_init failed, err: %s", xpu_ffmpeg_error(ret).c_str());
         return false;
     }
 
     ret = swr_init(_swr_ctx);
     if (ret < 0)
     {
-        char buff[AV_ERROR_MAX_STRING_SIZE] = { 0 };
-        av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        _err = xpu_format_string("swr_init failed, err:%s", buff);
+        xplayer_log_error("swr_init failed, err: %s", xpu_ffmpeg_error(ret).c_str());
         swr_free(&_swr_ctx);
         _swr_ctx = nullptr;
         return false;
@@ -106,7 +104,7 @@ bool CXPlayerAudioResampler::resample(const AVFrame * in_frm, uint8_t ** out_dat
 {
     if (nullptr == in_frm)
     {
-        _err = xpu_format_string("Input param is nullptr!");
+        xplayer_log_warn("Input param is nullptr!");
         return false;
     }
 
@@ -129,7 +127,7 @@ bool CXPlayerAudioResampler::resample(const AVFrame * in_frm, uint8_t ** out_dat
 
     if (nullptr == _swr_ctx)
     {
-        _err = xpu_format_string("rescaler is not open!");
+        xplayer_log_warn("rescaler is not open!");
         return false;
     }
 
@@ -143,32 +141,27 @@ bool CXPlayerAudioResampler::resample(const AVFrame * in_frm, uint8_t ** out_dat
     out_samples_per_channel = swr_get_out_samples(_swr_ctx, in_samples_per_channel);
     if (!resizeCache(out_samples_per_channel))
     {
-        _err = xpu_format_string("resizeCache failed.");
+        xplayer_log_warn("resizeCache failed.");
         return false;
     }
 
     int ret = swr_convert(_swr_ctx, _out_data, out_samples_per_channel, (const uint8_t **)in_frm->data, _in_nb_samples);
     if (ret <= 0)
     {
-        _err = xpu_format_string("swr_convert failed!");
+        xplayer_log_error("swr_convert failed, err: %s", xpu_ffmpeg_error(ret).c_str());
         return false;
     }
 
     int buf_size = av_samples_get_buffer_size(_out_size, out_channels, ret, _out._fmt, 0);
     if (buf_size < 0)
     {
-        _err = xpu_format_string("Could not get sample buffer size!");
+        xplayer_log_error("Could not get sample buffer size, err: %s", xpu_ffmpeg_error(buf_size).c_str());
         return false;
     }
     *out_data = _out_data[0];
     *out_len = buf_size;
 
     return true;
-}
-
-const char * CXPlayerAudioResampler::err() const
-{
-    return _err.c_str();
 }
 
 bool CXPlayerAudioResampler::resizeCache(const int nb_samples)
@@ -187,7 +180,7 @@ bool CXPlayerAudioResampler::resizeCache(const int nb_samples)
     int ret = av_samples_alloc(_out_data, _out_size, out_channels, nb_samples, _out._fmt, 1);
     if (ret < 0)
     {
-        _err = xpu_format_string("av_samples_alloc failed.");
+        xplayer_log_error("av_samples_alloc failed, err: %s", xpu_ffmpeg_error(ret).c_str());
         return false;
     }
 

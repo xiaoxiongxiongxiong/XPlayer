@@ -2,6 +2,7 @@
 
 extern "C" {
 #include "libavcodec/avcodec.h"
+#include "libavutil/display.h"
 }
 
 #include "xplayer_log.h"
@@ -92,6 +93,30 @@ void CXPlayerStream::uninit()
     uninitRescaler();
 }
 
+bool CXPlayerStream::prepare(const std::vector<AVPixelFormat> & formats)
+{
+    _formats = formats;
+
+    //if (!createFilter())
+    //    return false;
+
+    if (!createDecoder())
+        return false;
+
+    try
+    {
+        _running.store(true);
+        _thr = std::thread{ &CXPlayerStream::decodeThr, this };
+    }
+    catch (const std::exception & e)
+    {
+        xplayer_log_error("%s", e.what());
+        return false;
+    }
+
+    return true;
+}
+
 void CXPlayerStream::setSpeed(double speed)
 {
     if (_speex)
@@ -158,18 +183,15 @@ bool CXPlayerStream::send(AVPacket & pkt, int64_t ver, const bool & over)
     return true;
 }
 
-bool CXPlayerStream::recv(AVFrame & frm, bool & got, bool & over)
+bool CXPlayerStream::recv(std::shared_ptr<AVFrame> & frm, bool & got, bool & over)
 {
-    AVFrame * tmp = nullptr;
-    if (!_frms.pop(tmp))
+    if (!_frms.pop(frm))
     {
         got = false;
         over = _demux_over.load();
         return true;
     }
 
-    av_frame_ref(&frm, tmp);
-    av_frame_free(&tmp);
     got = true;
     over = false;
 
@@ -195,30 +217,6 @@ void CXPlayerStream::updateVersion(int64_t ver)
     _ver.store(ver);
 }
 
-bool CXPlayerStream::prepare(const std::vector<XPLAYER_PIXEL_FORMAT_TYPE> & formats)
-{
-    _formats = formats;
-
-    //if (!createFilter())
-    //    return false;
-
-    if (!createDecoder())
-        return false;
-
-    try
-    {
-        _running.store(true);
-        _thr = std::thread{ &CXPlayerStream::decodeThr, this };
-    }
-    catch (const std::exception & e)
-    {
-        xplayer_log_error("%s", e.what());
-        return false;
-    }
-
-    return true;
-}
-
 int64_t CXPlayerStream::timestamp(int64_t timecode)
 {
     if (AV_NOPTS_VALUE == timecode)
@@ -232,9 +230,30 @@ int64_t CXPlayerStream::frameDuration()
     return static_cast<int64_t>(1000.0 / av_q2d(_codecpar->framerate));
 }
 
-XPLAYER_PIXEL_FORMAT_TYPE CXPlayerStream::getPixelFormat()
+double CXPlayerStream::getRotation()
 {
-    return _pix_format.load();
+    if (nullptr == _codecpar)
+        return 0.0;
+
+    const auto * sd = av_packet_side_data_get(_codecpar->coded_side_data, _codecpar->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
+    if (nullptr == sd)
+    {
+        xplayer_log_warn("av_packet_side_data_get failed");
+        return 0.0;
+    }
+
+    double theta = av_display_rotation_get(reinterpret_cast<int32_t *>(sd->data));
+    theta = std::fmod(theta, 360.0);
+    if (theta < 0) theta += 360.0;
+
+    return theta;
+}
+
+ID3D11Device * CXPlayerStream::getDevice()
+{
+    if (nullptr != _decoder)
+        return _decoder->getID3D11Device();
+    return nullptr;
 }
 
 bool CXPlayerStream::createFilter()
@@ -314,20 +333,18 @@ bool CXPlayerStream::initRescaler(int format, int width, int height)
     }
 
     auto pix_fmt = static_cast<AVPixelFormat>(format);
-    auto tmp = xpu_f2x(format);
-    auto found = std::find(_formats.begin(), _formats.end(), tmp);
+    auto found = std::find(_formats.begin(), _formats.end(), pix_fmt);
     if (_formats.end() == found)
     {
-        tmp = _formats[0];
-        pix_fmt = static_cast<AVPixelFormat>(xpu_x2f(tmp));
+        pix_fmt = _formats[0];
     }
-    _pix_format.store(tmp);
+    _pix_format.store(pix_fmt);
 
     CXPlayerVideoInfo src(static_cast<AVPixelFormat>(format), width, height);
     CXPlayerVideoInfo dst(pix_fmt, width, height);
     if (!_rescaler->create(src, dst))
     {
-        xplayer_log_warn("%s", _rescaler->err());
+        xplayer_log_warn("Create rescaler failed");
         _rescaler.reset();
         _rescaler = nullptr;
         return false;
@@ -370,7 +387,7 @@ bool CXPlayerStream::initResampler(const AVChannelLayout & layout, int format, i
     CXPlayerAudioInfo dst(dst_layout, AV_SAMPLE_FMT_S16, sample_rate);
     if (!_resampler->create(src, dst, _codecpar->frame_size))
     {
-        xplayer_log_warn("%s", _resampler->err());
+        xplayer_log_warn("Create resampler failed");
         _resampler.reset();
         _resampler = nullptr;
         return false;
@@ -472,7 +489,6 @@ void CXPlayerStream::decodeThr()
 
         if (!succ)
         {
-            xplayer_log_warn("%s", _decoder->err());
             _decode_error.store(true);
             break;
         }
@@ -481,8 +497,17 @@ void CXPlayerStream::decodeThr()
         bool over = false;
         do 
         {
-            AVFrame frm = {};
-            succ = _decoder->recv(frm, got, over);
+            std::shared_ptr<AVFrame> frm(av_frame_alloc(), [](AVFrame * f)
+            {
+                if (f) av_frame_free(&f);
+            });
+            if (nullptr == frm)
+            {
+                xplayer_log_warn("No enough memory");
+                break;
+            }
+
+            succ = _decoder->recv(frm.get(), got, over);
             if (got)
             {
                 if (AVMEDIA_TYPE_VIDEO == _codecpar->codec_type)
@@ -490,11 +515,9 @@ void CXPlayerStream::decodeThr()
                 else if (AVMEDIA_TYPE_AUDIO == _codecpar->codec_type)
                     processAudioFrame(frm);
             }
-            av_frame_unref(&frm);
 
             if (!succ)
             {
-                xplayer_log_warn("%s", _decoder->err());
                 _decode_error.store(true);
                 break;
             }
@@ -513,71 +536,54 @@ void CXPlayerStream::decodeThr()
     }
 }
 
-bool CXPlayerStream::processVideoFrame(const AVFrame & src)
+bool CXPlayerStream::processVideoFrame(const std::shared_ptr<AVFrame> & src)
 {
-    if (!initRescaler(src.format, src.width, src.height))
-        return false;
-
-    uint8_t * data[AV_NUM_DATA_POINTERS]{};
-    int linesize[AV_NUM_DATA_POINTERS]{};
-    if (!_rescaler->rescale(&src, data, linesize))
+    if (src->format == AV_PIX_FMT_D3D11)
     {
-        xplayer_log_warn("%s", _rescaler->err());
-        return false;
+        _frms.push(src);
+        return true;
     }
 
-    AVFrame * frm = av_frame_alloc();
+    if (!initRescaler(src->format, src->width, src->height))
+        return false;
+
+    std::shared_ptr<AVFrame> frm(av_frame_alloc(), [](AVFrame * f)
+    {
+        if (f) av_frame_free(&f);
+    });
     if (nullptr == frm)
     {
         xplayer_log_warn("No enough memory");
         return false;
     }
 
-    frm->width = src.width;
-    frm->height = src.height;
-    frm->format = xpu_x2f(_pix_format.load());
-    int ret = av_frame_copy_props(frm, &src);
-    if (0 != ret)
+    if (!_rescaler->rescale(src.get(), frm.get()))
     {
-        char buff[AV_ERROR_MAX_STRING_SIZE] = {};
-        av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xplayer_log_warn("%s", buff);
-        av_frame_free(&frm);
+        xplayer_log_warn("rescale failed");
         return false;
     }
 
-    ret = av_frame_get_buffer(frm, 1);
-    if (0 != ret)
-    {
-        char buff[AV_ERROR_MAX_STRING_SIZE] = {};
-        av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xplayer_log_warn("%s", buff);
-        av_frame_free(&frm);
-        return false;
-    }
-
-    av_image_copy(frm->data, frm->linesize, data, linesize, static_cast<AVPixelFormat>(frm->format), src.width, src.height);
     _frms.push(frm);
 
     return true;
 }
 
-bool CXPlayerStream::processAudioFrame(const AVFrame & src)
+bool CXPlayerStream::processAudioFrame(const std::shared_ptr<AVFrame> & src)
 {
-    if (!initResampler(src.ch_layout, src.format, src.sample_rate))
+    if (!initResampler(src->ch_layout, src->format, src->sample_rate))
         return false;
 
     uint8_t * data = nullptr;
     int len = 0;
-    if (!_resampler->resample(&src, &data, &len))
+    if (!_resampler->resample(src.get(), &data, &len))
     {
-        xplayer_log_warn("%s", _resampler->err());
+        xplayer_log_warn("resample failed");
         return false;
     }
 
     if (1.0 == _speed.load())
     {
-        auto * frm = makeAudioFrame(src, data, len);
+        auto frm = makeAudioFrame(src, data, len);
         if (nullptr == frm)
             return false;
 
@@ -585,7 +591,7 @@ bool CXPlayerStream::processAudioFrame(const AVFrame & src)
         return true;
     }
 
-    if (!initAudioSpeex(2, src.sample_rate, _codecpar->frame_size))
+    if (!initAudioSpeex(2, src->sample_rate, _codecpar->frame_size))
         return false;
 
     if (!_speex->send(data, len))
@@ -606,7 +612,7 @@ bool CXPlayerStream::processAudioFrame(const AVFrame & src)
         if (_cache.size() < len)
             continue;
 
-        auto * frm = makeAudioFrame(src, _cache.data(), len);
+        auto frm = makeAudioFrame(src, _cache.data(), len);
         if (nullptr == frm)
             return false;
 
@@ -617,9 +623,12 @@ bool CXPlayerStream::processAudioFrame(const AVFrame & src)
     return true;
 }
 
-AVFrame * CXPlayerStream::makeAudioFrame(const AVFrame & src, const uint8_t * data, int len)
+std::shared_ptr<AVFrame> CXPlayerStream::makeAudioFrame(const std::shared_ptr<AVFrame> & src, const uint8_t * data, int len)
 {
-    AVFrame * frm = av_frame_alloc();
+    std::shared_ptr<AVFrame> frm(av_frame_alloc(), [](AVFrame * f)
+    {
+        if (f) av_frame_free(&f);
+    });
     if (nullptr == frm)
     {
         xplayer_log_warn("No enough memory");
@@ -628,25 +637,23 @@ AVFrame * CXPlayerStream::makeAudioFrame(const AVFrame & src, const uint8_t * da
 
     frm->format = AV_SAMPLE_FMT_S16;
     av_channel_layout_from_string(&frm->ch_layout, "stereo");
-    frm->sample_rate = src.sample_rate;
-    frm->nb_samples = src.nb_samples;
-    int ret = av_frame_copy_props(frm, &src);
+    frm->sample_rate = src->sample_rate;
+    frm->nb_samples = src->nb_samples;
+    int ret = av_frame_copy_props(frm.get(), src.get());
     if (0 != ret)
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
         xplayer_log_warn("%s", buff);
-        av_frame_free(&frm);
         return nullptr;
     }
 
-    ret = av_frame_get_buffer(frm, 0);
+    ret = av_frame_get_buffer(frm.get(), 0);
     if (0 != ret)
     {
         char buff[AV_ERROR_MAX_STRING_SIZE] = {};
         av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
         xplayer_log_warn("%s", buff);
-        av_frame_free(&frm);
         return nullptr;
     }
 
@@ -663,12 +670,6 @@ void CXPlayerStream::reset()
     {
         auto & pkt = tmp.second;
         av_packet_unref(&pkt);
-    }
-    
-    AVFrame * frm = nullptr;
-    while (_frms.pop(frm))
-    {
-        av_frame_free(&frm);
     }
 
     _pkts.clear();

@@ -9,25 +9,19 @@
 #include <vector>
 #include <unordered_map>
 #include <memory>
+
 #include "xplayer_definitions.h"
 
 class CXPlayerDemuxImpl;
 class CXPlayerStream;
 class CXPlayerAudioRender;
-class ICXPlayerVideoRenderer;
+class CXPlayerRendererVideo;
 
 class CXPlayerSource final
 {
 public:
     CXPlayerSource();
     ~CXPlayerSource();
-
-    // 设置字体路径 需在open之前调用
-    void setFontPath(const std::string & path);
-    // 设置字体大小 需在open之前调用
-    void setFontSize(int size);
-    // 设置字体颜色
-    void setFontColor(const xplayer_color_t & color);
 
     // 打开
     bool open(const std::string & url, const std::string & params = "");
@@ -41,10 +35,7 @@ public:
     void getStreamsInfo(std::vector<int> & ais, std::vector<int> & vis);
 
     // 播放
-    bool play(const void * wnd, int width, int height, const std::string & audio_device = "");
-
-    // 调整窗口大小
-    void resize(int width, int height);
+    bool play(const void * data, int width, int height, const std::string & audio_device = "");
 
     // 暂停
     bool pause(bool flag);
@@ -55,11 +46,10 @@ public:
     // 获取播放进度
     int64_t progress();
 
+    void resize(int width, int height);
+
     // 选流 -1表示禁用
     bool selectStream(int index, bool is_video);
-
-    // 选择视频渲染器
-    void selectVideoRenderer(XPLAYER_VIDEO_RENDERER_TYPE type);
 
     // 设置音量
     void setVolume(int volume);
@@ -79,15 +69,15 @@ private:
     // 销毁流
     void destroyStreams();
 
+    // 初始化视频渲染器
+    bool initVideoRenderer(const void * data, int width, int height);
+    // 销毁视频渲染器
+    void deinitVideoRenderer();
+
     // 初始化渲染器
     bool initAudioRenderer(const std::string & device);
     // 销毁渲染器
-    void uninitAudioRenderer();
-
-    // 初始化视频渲染器
-    bool initVideoRenderer(const void * wnd, int width, int height);
-    // 销毁视频渲染器
-    void uninitVideoRenderer();
+    void deinitAudioRenderer();
 
     // 读包线程
     void readPacketsThr();
@@ -177,31 +167,13 @@ private:
     std::atomic_bool _video_play_over = { false };
     // 视频流索引
     std::atomic_int _video_stream_index = { -1 };
-    // 视频渲染器
-    ICXPlayerVideoRenderer * _video_renderer = nullptr;
-    //
-    std::atomic<XPLAYER_VIDEO_RENDERER_TYPE> _video_renderer_type = { XPLAYER_VIDEO_RENDERER_SDL2 };
-
-    // 字体路径
-    std::string _font_path;
-    // 字体大小
-    int _font_size = 24;
-    // 字体颜色
-    xplayer_color_t _font_color = {};
-    // 字体发生改变
-    std::atomic_bool _font_changed = { false };
+    // 待渲染视频帧队列
+    std::unique_ptr<CXPlayerRendererVideo> _video_renderer = nullptr;
 
     // 上下文
     std::unique_ptr<CXPlayerDemuxImpl> _ctx = nullptr;
     // 流
     std::unordered_map<int, std::shared_ptr<CXPlayerStream>> _streams;
-
-    // 屏幕宽度
-    std::atomic_int _wnd_width = { 0 };
-    // 屏幕高度
-    std::atomic_int _wnd_height = { 0 };
-    // 屏幕发生改变
-    std::atomic_bool _wnd_changed = { false };
 
     // 文件名
     std::string _name;

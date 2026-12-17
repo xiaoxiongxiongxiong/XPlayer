@@ -4,6 +4,7 @@
 #include "xplayer_decoder.h"
 
 typedef struct AVBufferRef AVBufferRef;
+typedef struct AVCodec AVCodec;
 
 class CXPlayerDecoderHardware : public ICXPlayerDecoder
 {
@@ -12,9 +13,11 @@ public:
 	~CXPlayerDecoderHardware() = default;
 
     // 创建解码器
-    bool create(const AVCodecParameters * codec_par) override;
+    bool create(const AVCodecParameters * codec_par, const std::string & specs = "") override;
     // 销毁解码器
     void destroy() override;
+
+    ID3D11Device * getID3D11Device() override;
 
     // 清理残余数据
     bool clear() override;
@@ -22,12 +25,12 @@ public:
     //
     bool send(const AVPacket * pkt) override;
     //
-    bool recv(AVFrame & frm, bool & got, bool & over) override;
+    bool recv(AVFrame * frm, bool & got, bool & over) override;
 
     XPLAYER_DECODER_TYPE getType() const override;
 
-    // 获取错误信息
-    const char * err() const override;
+private:
+    bool probeDevice(const AVCodec * codec, enum AVHWDeviceType & type);
 
 private:
     // 硬件设备上下文
