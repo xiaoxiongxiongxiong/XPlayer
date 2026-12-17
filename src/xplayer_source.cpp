@@ -46,7 +46,7 @@ static void av_log_cb(void * ptr, const int level, const char * fmt, va_list vl)
 CXPlayerSource::CXPlayerSource() = default;
 CXPlayerSource::~CXPlayerSource() = default;
 
-bool CXPlayerSource::open(const std::string & url, const std::string & params)
+bool CXPlayerSource::open(const std::string & url, const xplayer_specs_t & specs)
 {
     av_log_set_callback(av_log_cb);
 
@@ -60,7 +60,7 @@ bool CXPlayerSource::open(const std::string & url, const std::string & params)
         return false;
     }
 
-    if (!_ctx->open(url, params))
+    if (!_ctx->open(url, specs.specs))
     {
         xplayer_log_warn("Open url '%s' failed", url.c_str());
         _ctx.reset();
@@ -95,6 +95,7 @@ bool CXPlayerSource::open(const std::string & url, const std::string & params)
 
     std::filesystem::path tmp(url);
     _name = tmp.filename().string();
+    _specs = specs;
 
     return true;
 }
@@ -162,7 +163,7 @@ void CXPlayerSource::getStreamsInfo(std::vector<int> & ais, std::vector<int> & v
     }
 }
 
-bool CXPlayerSource::play(const void * data, int width, int height, const std::string & audio_device)
+bool CXPlayerSource::play(const void * data, int width, int height)
 {
     if (nullptr == _ctx)
     {
@@ -192,7 +193,7 @@ bool CXPlayerSource::play(const void * data, int width, int height, const std::s
     if (!initVideoRenderer(data, width, height))
         return false;
 
-    if (!initAudioRenderer(audio_device))
+    if (!initAudioRenderer(_specs.audio_device))
         return false;
 
     _cond.notify_one();

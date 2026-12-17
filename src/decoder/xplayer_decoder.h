@@ -53,10 +53,11 @@ class CXPlayerDecoderFactory
 {
 public:
     // 创建解码器实例
-    static ICXPlayerDecoder * create(XPLAYER_DECODER_TYPE type, const AVCodecParameters * codec_par);
-
-    // 销毁解码器实例
-    static void destroy(ICXPlayerDecoder * decoder);
+    static std::unique_ptr<ICXPlayerDecoder> create(
+        XPLAYER_DECODER_TYPE type, 
+        const AVCodecParameters * codec_par,
+        const std::string & specs = ""
+    );
 };
 
 #endif

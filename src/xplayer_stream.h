@@ -33,7 +33,7 @@ public:
     void uninit();
 
     // 准备
-    bool prepare(const std::vector<AVPixelFormat> & formats);
+    bool prepare(const xplayer_specs_t & specs, const std::vector<AVPixelFormat> & formats);
 
     // 设置倍速
     void setSpeed(double speed);
@@ -128,9 +128,11 @@ private:
 
     // 支持的像素格式集合
     std::vector<AVPixelFormat> _formats;
+    // 特有参数
+    xplayer_specs_t _specs{};
 
     // 解码器
-    ICXPlayerDecoder * _decoder = nullptr;
+    std::unique_ptr<ICXPlayerDecoder> _decoder = nullptr;
     std::unique_ptr<CXPlayerFilterBsf> _bsf = nullptr;
 
     // 画幅转换器

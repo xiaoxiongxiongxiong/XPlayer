@@ -862,12 +862,41 @@ void XPlayer::updateCursorShape(const QPoint & pt)
     }
 }
 
+bool XPlayer::processSpecs(xplayer_specs_t & specs)
+{
+    auto * act = m_grpAudioDevices->checkedAction();
+    if (nullptr != act)
+    {
+        auto device = act->text();
+        if (QStringLiteral("默认") == device)
+            device.clear();
+        specs.audio_device = device.toStdString();
+    }
+
+    act = m_grpVideoDecoders->checkedAction();
+    if (nullptr != act)
+    {
+        specs.video_decoder = static_cast<XPLAYER_DECODER_TYPE>(act->data().toInt());
+    }
+
+    act = m_grpVideoRenderers->checkedAction();
+    if (nullptr != act)
+    {
+        specs.video_renderer = static_cast<XPLAYER_VIDEO_RENDERER_TYPE>(act->data().toInt());
+    }
+
+    return true;
+}
+
 void XPlayer::play(const std::string & url)
 {
     m_ptrContext = std::make_shared<CXPlayerSource>();
     m_ptrContext->setVolume(CXPlayerConfig::uniqueInstance().get<xplayer_audio_volume_t>());
 
-    if (!m_ptrContext->open(url))
+    xplayer_specs_t specs{};
+    processSpecs(specs);
+
+    if (!m_ptrContext->open(url, specs))
     {
         QMessageBox::warning(this, QStringLiteral("警告"), QStringLiteral("打开失败！"));
         return;
@@ -926,18 +955,9 @@ void XPlayer::play(const std::string & url)
     int width = 0, height = 0;
     getDisplaySize(width, height);
 
-    QString device;
-    auto * act = m_grpAudioDevices->checkedAction();
-    if (nullptr != act)
-    {
-        device = act->text();
-        if (QStringLiteral("默认") == device)
-            device.clear();
-    }
-
     auto speed = CXPlayerConfig::uniqueInstance().get<xplayer_speed_realtime_t>();
     m_ptrContext->setSpeed(speed);
-    if (!m_ptrContext->play((const void *)ui.m_wndScreen->winId(), width, height, device.toStdString()))
+    if (!m_ptrContext->play((const void *)ui.m_wndScreen->winId(), width, height))
     {
         QMessageBox::warning(this, QStringLiteral("警告"), QStringLiteral("播放失败！"));
         return;

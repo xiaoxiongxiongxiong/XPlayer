@@ -118,59 +118,34 @@ bool ICXPlayerDecoder::initCodecContext(const AVCodecParameters * codec_par, con
     return true;
 }
 
-ICXPlayerDecoder * CXPlayerDecoderFactory::create(XPLAYER_DECODER_TYPE type, const AVCodecParameters * codec_par)
+std::unique_ptr<ICXPlayerDecoder> CXPlayerDecoderFactory::create(
+    XPLAYER_DECODER_TYPE type, const AVCodecParameters * codec_par, const std::string & specs)
 {
-    ICXPlayerDecoder * decoder = nullptr;
+    std::unique_ptr<ICXPlayerDecoder> decoder;
     if (XPLAYER_DECODER_SOFTWARE == type)
     {
-        auto * ctx = new (std::nothrow) CXPlayerDecoderSoftware;
+        auto ctx = std::make_unique<CXPlayerDecoderSoftware>();
         if (nullptr == ctx)
             return nullptr;
 
-        if (!ctx->create(codec_par))
-        {
-            delete ctx;
-            return nullptr;
-        }
-
-        decoder = dynamic_cast<ICXPlayerDecoder *>(ctx);
+        decoder = std::move(ctx);
     }
     else if (XPLAYER_DECODER_HARDWARE == type)
     {
-        auto * ctx = new (std::nothrow) CXPlayerDecoderHardware;
+        auto ctx = std::make_unique<CXPlayerDecoderHardware>();
         if (nullptr == ctx)
             return nullptr;
 
-        if (!ctx->create(codec_par))
-        {
-            delete ctx;
-            return nullptr;
-        }
-
-        decoder = dynamic_cast<ICXPlayerDecoder *>(ctx);
+        decoder = std::move(ctx);
     }
     else
         return nullptr;
 
+    if (!decoder->create(codec_par, specs))
+    {
+        decoder.reset();
+        return nullptr;
+    }
+
     return decoder;
-}
-
-void CXPlayerDecoderFactory::destroy(ICXPlayerDecoder * decoder)
-{
-    if (nullptr == decoder)
-        return;
-
-    auto type = decoder->getType();
-    if (XPLAYER_DECODER_SOFTWARE == type)
-    {
-        auto * ctx = dynamic_cast<CXPlayerDecoderSoftware *>(decoder);
-        ctx->destroy();
-        delete ctx;
-    }
-    else if (XPLAYER_DECODER_HARDWARE == type)
-    {
-        auto * ctx = dynamic_cast<CXPlayerDecoderHardware *>(decoder);
-        ctx->destroy();
-        delete ctx;
-    }
 }

@@ -24,7 +24,7 @@ public:
     ~CXPlayerSource();
 
     // 打开
-    bool open(const std::string & url, const std::string & params = "");
+    bool open(const std::string & url, const xplayer_specs_t & specs);
     // 关闭
     void close();
 
@@ -35,7 +35,7 @@ public:
     void getStreamsInfo(std::vector<int> & ais, std::vector<int> & vis);
 
     // 播放
-    bool play(const void * data, int width, int height, const std::string & audio_device = "");
+    bool play(const void * data, int width, int height);
 
     // 暂停
     bool pause(bool flag);
@@ -174,6 +174,9 @@ private:
     std::unique_ptr<CXPlayerDemuxImpl> _ctx = nullptr;
     // 流
     std::unordered_map<int, std::shared_ptr<CXPlayerStream>> _streams;
+
+    // 特有参数
+    xplayer_specs_t _specs;
 
     // 文件名
     std::string _name;

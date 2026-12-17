@@ -11,6 +11,7 @@ class CSliderWidget;
 class CRecordWidget;
 class CSpeedWidget;
 class CXPlayerSource;
+typedef struct _xplayer_specs_t xplayer_specs_t;
 
 class XPlayer : public QMainWindow
 {
@@ -90,6 +91,9 @@ private:
 
     // 更新鼠标形状
     void updateCursorShape(const QPoint & pt);
+
+    // 处理特有参数
+    bool processSpecs(xplayer_specs_t & specs);
 
     // 播放
     void play(const std::string & url);

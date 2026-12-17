@@ -67,4 +67,23 @@ struct xplayer_color_t
     }
 };
 
+typedef struct _xplayer_specs_t
+{
+    // 音频输出设备
+    std::string audio_device;
+
+    // 视频解码器类型
+    XPLAYER_DECODER_TYPE video_decoder;
+
+    // 视频渲染器类型
+    XPLAYER_VIDEO_RENDERER_TYPE video_renderer;
+
+    // 特有参数
+    std::string specs;
+    // 视频解码器特有参数
+    std::string video_specs;
+    // 音频解码器特有参数
+    std::string audio_spces;
+} xplayer_specs_t;
+
 #endif

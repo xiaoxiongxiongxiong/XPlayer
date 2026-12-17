@@ -93,9 +93,10 @@ void CXPlayerStream::uninit()
     uninitRescaler();
 }
 
-bool CXPlayerStream::prepare(const std::vector<AVPixelFormat> & formats)
+bool CXPlayerStream::prepare(const xplayer_specs_t & specs, const std::vector<AVPixelFormat> & formats)
 {
     _formats = formats;
+    _specs = specs;
 
     //if (!createFilter())
     //    return false;
@@ -290,10 +291,17 @@ void CXPlayerStream::destroyFilter()
 bool CXPlayerStream::createDecoder()
 {
     // 视频优先使用硬件解码
-    if (AVMEDIA_TYPE_VIDEO == _codecpar->codec_type)
-        _decoder = CXPlayerDecoderFactory::create(XPLAYER_DECODER_HARDWARE, _codecpar);
-    if (nullptr != _decoder)
-        return true;
+    if (AVMEDIA_TYPE_VIDEO == _codecpar->codec_type && XPLAYER_DECODER_HARDWARE == _specs.video_decoder)
+    {
+        std::string specs;
+        if (XPLAYER_VIDEO_RENDERER_D3D11 == _specs.video_renderer)
+            specs.append("xplayer_zero_copy=true");
+        else
+            specs.append("xplayer_zero_copy=false");
+        _decoder = CXPlayerDecoderFactory::create(XPLAYER_DECODER_HARDWARE, _codecpar, specs);
+        if (nullptr != _decoder)
+            return true;
+    }
 
     _decoder = CXPlayerDecoderFactory::create(XPLAYER_DECODER_SOFTWARE, _codecpar);
     if (nullptr == _decoder)
@@ -310,7 +318,8 @@ void CXPlayerStream::destroyDecoder()
     if (nullptr == _decoder)
         return;
 
-    CXPlayerDecoderFactory::destroy(_decoder);
+    _decoder->destroy();
+    _decoder.reset();
     _decoder = nullptr;
 }
 
