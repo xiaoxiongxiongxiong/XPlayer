@@ -1,7 +1,8 @@
 #include "xplayer_renderer_video_opengl.h"
-#include "xplayer_log.h"
 
+#include "xplayer_log.h"
 #include "xplayer_renderer_utils.h"
+#include "xplayer_renderer_osd.h"
 
 static void * xglGetProcAddress(const char * name)
 {
@@ -43,6 +44,13 @@ bool CXPlayerRendererVideoOpenGL::initialize(void * hwnd, int width, int height,
     if (_is_running.load())
         return true;
 
+    _osd = CXPlayerRendererOsdFactory::create(XPLAYER_OSD_RENDERER_OPENGL);
+    if (!_osd)
+    {
+        xplayer_log_error("std::make_unique<CXPlayerRendererText> failed");
+        return false;
+    }
+
     _hwnd = reinterpret_cast<HWND>(hwnd);
     _width.store(width);
     _height.store(height);
@@ -58,12 +66,14 @@ bool CXPlayerRendererVideoOpenGL::initialize(void * hwnd, int width, int height,
     {
         xplayer_log_error("Init falied for %s", e.what());
         _is_running.store(false);
+        _osd.reset();
+        _osd = nullptr;
         return false;
     }
 
     while (XPLAYER_RENDERER_READY == _state.load())
     {
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::this_thread::sleep_for(std::chrono::microseconds(20));
     }
 
     return true;
@@ -80,10 +90,18 @@ void CXPlayerRendererVideoOpenGL::shutdown()
         _thr.join();
     _width.store(0);
     _height.store(0);
+    _osd.reset();
+    _osd = nullptr;
 }
 
 bool CXPlayerRendererVideoOpenGL::render(const std::shared_ptr<AVFrame> & frm, const std::string & str)
 {
+    if (!_is_running)
+    {
+        xplayer_log_warn("Not initialize yet");
+        return false;
+    }
+
     if (nullptr == frm)
     {
         xplayer_log_warn("Input param is nullptr");
@@ -465,11 +483,12 @@ bool CXPlayerRendererVideoOpenGL::startup()
 
     initVertices();
 
-    //if (!_text_renderer || !_text_renderer->open())
-    //{
-    //    xplayer_log_warn("Open font renderer failed");
-    //    goto fail;
-    //}
+    if (!initOSD(nullptr, nullptr))
+    {
+        xplayer_log_warn("initOSD failed");
+        shutdown();
+        return false;
+    }
 
     return true;
 
@@ -487,10 +506,7 @@ void CXPlayerRendererVideoOpenGL::cleanup()
 
     deinitVertices();
 
-    //if (_text_renderer)
-    //{
-    //    _text_renderer->close();
-    //}
+    deinitOSD();
 
     deinitWGL();
 
@@ -585,9 +601,7 @@ void CXPlayerRendererVideoOpenGL::renderThr()
         }
 
         renderFrame(tmp.first);
-
-        //if (_text_renderer)
-        //    _text_renderer->render(_width.load(), _height.load(), tmp.second);
+        _osd->render(_width.load(), _height.load(), tmp.second);
         SwapBuffers(_hdc);
     }
 

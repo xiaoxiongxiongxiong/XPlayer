@@ -1,10 +1,11 @@
-#include "xplayer_renderer_video_d3d11.h"
+﻿#include "xplayer_renderer_video_d3d11.h"
 
 extern "C" {
 #include "libavutil/hwcontext.h"
 }
 
 #include "xplayer_log.h"
+#include "xplayer_renderer_osd.h"
 
 CXPlayerRendererVideoD3D11::CXPlayerRendererVideoD3D11()
 {
@@ -57,12 +58,12 @@ bool CXPlayerRendererVideoD3D11::initialize(void * hwnd, int width, int height, 
     DXGI_SWAP_CHAIN_DESC1 desc = {};
     desc.Width = width;
     desc.Height = height;
-    desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM; // 推荐 BGRA，兼容性好
+    desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
     desc.SampleDesc.Count = 1;
     desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
     desc.BufferCount = 2;
     desc.Scaling = DXGI_SCALING_STRETCH;
-    desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD; // 现代翻转模型
+    desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
     desc.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
 
     HRESULT hr = dxgi_factory->CreateSwapChainForHwnd(
@@ -73,16 +74,24 @@ bool CXPlayerRendererVideoD3D11::initialize(void * hwnd, int width, int height, 
         return false;
     }
 
-    // 3. 初始化 RTV 和 Shaders
     if (!initRenderTargetView())
     {
         xplayer_log_warn("initRenderTargetView failed");
+        shutdown();
         return false;
     }
 
     if (!initShaders())
     {
         xplayer_log_warn("initShaders failed");
+        shutdown();
+        return false;
+    }
+
+    if (!initOSD(_device.Get(), _ctx.Get()))
+    {
+        xplayer_log_warn("initOSD failed");
+        shutdown();
         return false;
     }
 
@@ -91,20 +100,29 @@ bool CXPlayerRendererVideoD3D11::initialize(void * hwnd, int width, int height, 
 
 void CXPlayerRendererVideoD3D11::shutdown()
 {
-    // 释放前必须解绑，防止资源泄漏警告
+    deinitOSD();
+
     if (_ctx)
     {
-        _ctx->OMSetRenderTargets(0, nullptr, nullptr);
-        ID3D11ShaderResourceView * nullSRVs[2] = { nullptr, nullptr };
-        _ctx->PSSetShaderResources(0, 2, nullSRVs);
+        _ctx->ClearState();
     }
 
     _view.Reset();
-    _swap_chain.Reset();
+    _srv_y.Reset();
+    _srv_uv.Reset();
+
     _vertex_shader.Reset();
     _pixel_shader.Reset();
+    _tex.Reset();
     _sampler.Reset();
-    _ctx.Reset();
+    _swap_chain.Reset();
+
+    if (_ctx)
+    {
+        _ctx->Flush();
+        _ctx.Reset();
+    }
+
     _device.Reset();
 }
 
@@ -122,13 +140,11 @@ bool CXPlayerRendererVideoD3D11::render(const std::shared_ptr<AVFrame> & frm, co
         return false;
     }
 
-    // 1. 提取 FFmpeg 解码出的 D3D11 纹理
-    ID3D11Texture2D * videoTexture = reinterpret_cast<ID3D11Texture2D *>(frm->data[0]);
-    UINT subResourceIndex = static_cast<UINT>(reinterpret_cast<uintptr_t>(frm->data[1]));
+    ID3D11Texture2D * tex = reinterpret_cast<ID3D11Texture2D *>(frm->data[0]);
+    UINT tex_index = static_cast<UINT>(reinterpret_cast<uintptr_t>(frm->data[1]));
 
-    // 2. 获取源纹理描述
     D3D11_TEXTURE2D_DESC desc = {};
-    videoTexture->GetDesc(&desc);
+    tex->GetDesc(&desc);
 
     if (!createRenderResourceView(frm, desc.Width, desc.Height))
     {
@@ -136,7 +152,7 @@ bool CXPlayerRendererVideoD3D11::render(const std::shared_ptr<AVFrame> & frm, co
         return false;
     }
 
-    // 3. 拷贝数据 (从 OPAQUE 到 NV12)
+    // 拷贝数据 (从 OPAQUE 到 NV12)
     D3D11_BOX box = {};
     box.right = desc.Width;
     box.bottom = desc.Height;
@@ -145,24 +161,23 @@ bool CXPlayerRendererVideoD3D11::render(const std::shared_ptr<AVFrame> & frm, co
     // 拷贝 Y 平面
     _ctx->CopySubresourceRegion(
         _tex.Get(),
-        D3D11CalcSubresource(0, 0, 1), // 目标: Mip 0, Slice 0
+        D3D11CalcSubresource(0, 0, 1),
         0, 0, 0,
-        videoTexture,
-        D3D11CalcSubresource(0, subResourceIndex, desc.MipLevels), // 源: Mip 0, Slice subResourceIndex
+        tex,
+        D3D11CalcSubresource(0, tex_index, desc.MipLevels),
         &box
     );
 
     // 拷贝 UV 平面
     _ctx->CopySubresourceRegion(
         _tex.Get(),
-        D3D11CalcSubresource(0, 1, 1), // 目标: Mip 0, Slice 1
+        D3D11CalcSubresource(0, 1, 1),
         0, 0, 0,
-        videoTexture,
-        D3D11CalcSubresource(0, subResourceIndex, desc.MipLevels), // 源: Mip 0, Slice subResourceIndex + 1
+        tex,
+        D3D11CalcSubresource(0, tex_index, desc.MipLevels),
         &box
     );
 
-    // 4. 渲染
     // 设置 Render Target
     _ctx->OMSetRenderTargets(1, _view.GetAddressOf(), nullptr);
 
@@ -181,9 +196,11 @@ bool CXPlayerRendererVideoD3D11::render(const std::shared_ptr<AVFrame> & frm, co
     _ctx->PSSetShaderResources(0, 2, srvs);
     _ctx->PSSetSamplers(0, 1, _sampler.GetAddressOf());
 
-    // 绘制 (使用 SV_VertexID 生成全屏三角形，无需 Input Layout)
     _ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     _ctx->Draw(3, 0);
+
+    if (_osd)
+        _osd->render(_width.load(), _height.load(), str);
 
     // 5. 呈现
     _swap_chain->Present(1, 0);
@@ -334,7 +351,7 @@ bool CXPlayerRendererVideoD3D11::createRenderResourceView(const std::shared_ptr<
     desc.SampleDesc.Count = 1;
     desc.SampleDesc.Quality = 0;
     desc.Usage = D3D11_USAGE_DEFAULT;
-    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;  // ★ 只保留 SHADER_RESOURCE
+    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
     desc.CPUAccessFlags = 0;
     desc.MiscFlags = 0;
 
@@ -347,15 +364,15 @@ bool CXPlayerRendererVideoD3D11::createRenderResourceView(const std::shared_ptr<
     }
     // 创建 SRV (Y 和 UV)
     // Y Plane SRV (Slice 0)
-    D3D11_SHADER_RESOURCE_VIEW_DESC srv_y = {};
-    srv_y.Format = is_nv12 ? DXGI_FORMAT_R8_UNORM : DXGI_FORMAT_R16_UNORM;
-    srv_y.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
-    srv_y.Texture2DArray.MostDetailedMip = 0;
-    srv_y.Texture2DArray.MipLevels = 1;
-    srv_y.Texture2DArray.FirstArraySlice = 0;
-    srv_y.Texture2DArray.ArraySize = 1;
+    D3D11_SHADER_RESOURCE_VIEW_DESC y_desc = {};
+    y_desc.Format = is_nv12 ? DXGI_FORMAT_R8_UNORM : DXGI_FORMAT_R16_UNORM;
+    y_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
+    y_desc.Texture2DArray.MostDetailedMip = 0;
+    y_desc.Texture2DArray.MipLevels = 1;
+    y_desc.Texture2DArray.FirstArraySlice = 0;
+    y_desc.Texture2DArray.ArraySize = 1;
 
-    hr = _device->CreateShaderResourceView(_tex.Get(), &srv_y, _srv_y.GetAddressOf());
+    hr = _device->CreateShaderResourceView(_tex.Get(), &y_desc, _srv_y.GetAddressOf());
     if (FAILED(hr))
     {
         xplayer_log_error("Create SRV Y failed: %08x", hr);
@@ -363,15 +380,15 @@ bool CXPlayerRendererVideoD3D11::createRenderResourceView(const std::shared_ptr<
     }
 
     // UV Plane SRV (Slice 1)
-    D3D11_SHADER_RESOURCE_VIEW_DESC srv_uv = {};
-    srv_uv.Format = is_nv12 ? DXGI_FORMAT_R8G8_UNORM : DXGI_FORMAT_R16G16_UNORM;
-    srv_uv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
-    srv_uv.Texture2DArray.MostDetailedMip = 0;
-    srv_uv.Texture2DArray.MipLevels = 1;
-    srv_uv.Texture2DArray.FirstArraySlice = 1;
-    srv_uv.Texture2DArray.ArraySize = 1;
+    D3D11_SHADER_RESOURCE_VIEW_DESC uv_desc = {};
+    uv_desc.Format = is_nv12 ? DXGI_FORMAT_R8G8_UNORM : DXGI_FORMAT_R16G16_UNORM;
+    uv_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
+    uv_desc.Texture2DArray.MostDetailedMip = 0;
+    uv_desc.Texture2DArray.MipLevels = 1;
+    uv_desc.Texture2DArray.FirstArraySlice = 1;
+    uv_desc.Texture2DArray.ArraySize = 1;
 
-    hr = _device->CreateShaderResourceView(_tex.Get(), &srv_uv, _srv_uv.GetAddressOf());
+    hr = _device->CreateShaderResourceView(_tex.Get(), &uv_desc, _srv_uv.GetAddressOf());
     if (FAILED(hr))
     {
         xplayer_log_error("Create SRV UV failed: %08x", hr);

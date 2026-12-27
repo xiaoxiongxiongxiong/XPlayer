@@ -1,5 +1,5 @@
 ﻿#include "glad/glad.h"
-#include "xplayer_renderer_text.h"
+#include "xplayer_renderer_osd_opengl.h"
 
 #include "SDL2/SDL_ttf.h"
 
@@ -7,34 +7,34 @@
 #include "xplayer_log.h"
 #include "xplayer_renderer_utils.h"
 
-CXPlayerRendererText::CXPlayerRendererText() = default;
-CXPlayerRendererText::~CXPlayerRendererText() = default;
-
-bool CXPlayerRendererText::open()
+CXPlayerRendererOsdOpenGL::CXPlayerRendererOsdOpenGL()
 {
-    auto path = CXPlayerConfig::uniqueInstance().get<xplayer_font_path_t>();
-    auto size = CXPlayerConfig::uniqueInstance().get<xplayer_font_size_t>();
+    _type = XPLAYER_OSD_RENDERER_OPENGL;
+}
 
-    if (!initFont(path, size))
+CXPlayerRendererOsdOpenGL::~CXPlayerRendererOsdOpenGL() = default;
+
+bool CXPlayerRendererOsdOpenGL::initialize(const std::string & path, int size, void * data)
+{
+    if (!ICXPlayerRendererOsd::initFont(path, size))
+    {
+        xplayer_log_warn("initFont failed");
         return false;
+    }
 
     if (!initGL())
     {
-        TTF_CloseFont(_ctx);
-        _ctx = nullptr;
+        ICXPlayerRendererOsd::deinitFont();
+        xplayer_log_warn("initGL failed");
         return false;
     }
 
     return true;
 }
 
-void CXPlayerRendererText::close()
+void CXPlayerRendererOsdOpenGL::release()
 {
-    if (nullptr != _ctx)
-    {
-        TTF_CloseFont(_ctx);
-        _ctx = nullptr;
-    }
+    ICXPlayerRendererOsd::deinitFont();
 
     if (0 != _program)
     {
@@ -49,9 +49,9 @@ void CXPlayerRendererText::close()
     deinitVertices();
 }
 
-bool CXPlayerRendererText::render(int width, int height, const std::string & str)
+bool CXPlayerRendererOsdOpenGL::render(int width, int height, const std::string & str)
 {
-    if (str.empty() || nullptr == _ctx)
+    if (str.empty() || nullptr == _font)
         return true;
 
     SDL_Color font_color = { 0 };
@@ -63,24 +63,18 @@ bool CXPlayerRendererText::render(int width, int height, const std::string & str
 
     glBindVertexArray(_vao);
 
-    // 行距
-    const float line_space = 12.0f;
-    // 边距
-    const float margin = 10.0f;
-    const auto screen_ratio_x = 2.0f / static_cast<float>(width);
-    const auto screen_ratio_y = 2.0f / static_cast<float>(height);
-    float cur_height = margin;
+    TTF_SetFontSize(_font, CXPlayerConfig::uniqueInstance().get<xplayer_font_size_t>());
 
-    TTF_SetFontSize(_ctx, CXPlayerConfig::uniqueInstance().get<xplayer_font_size_t>());
-
+    int cur_height = 10;
     std::string val;
     std::istringstream iss(str);
+
     while (getline(iss, val, '\n'))
     {
         if (val.empty())
             continue;
 
-        SDL_Surface * surface = TTF_RenderUTF8_Blended(_ctx, val.c_str(), font_color);
+        SDL_Surface * surface = TTF_RenderUTF8_Blended(_font, val.c_str(), font_color);
         if (nullptr == surface)
         {
             xplayer_log_error("TTF_RenderUTF8_Blended error: %s", TTF_GetError());
@@ -97,7 +91,7 @@ bool CXPlayerRendererText::render(int width, int height, const std::string & str
             pixel_format = GL_BGRA;
 
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1); // 允许非4字节对齐
-        glPixelStorei(GL_UNPACK_ROW_LENGTH, surface->pitch / 4); // 告诉 OpenGL 每行有多少像素
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, surface->pitch / 4);
 
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sw, sh, 0, pixel_format, GL_UNSIGNED_BYTE, surface->pixels);
 
@@ -105,26 +99,13 @@ bool CXPlayerRendererText::render(int width, int height, const std::string & str
 
         SDL_FreeSurface(surface);
 
-        // 左上坐标
-        float x_start = -1.0f + margin * screen_ratio_x;
-        float x_end = -1.0f + (margin + sw) * screen_ratio_x;
-        float y_top = 1.0f - cur_height * screen_ratio_y;
-        float y_bottom = 1.0f - (cur_height + sh) * screen_ratio_y;
-
-        float vertices[] = {
-            x_start, y_top,    0.0f, 0.0f, 0.0f, // 0: 左上
-            x_end,   y_top,    0.0f, 1.0f, 0.0f, // 1: 右上
-            x_end,   y_bottom, 0.0f, 1.0f, 1.0f, // 2: 右下
-            x_start, y_bottom, 0.0f, 0.0f, 1.0f  // 3: 左下
-        };
+        std::vector<float> vertices;
+        cur_height = calcPos(width, height, surface->w, surface->h, cur_height, vertices);
 
         glBindBuffer(GL_ARRAY_BUFFER, _vbo);
-        // 使用 glBufferSubData 比 glBufferData 更安全，不需要重新分配内存
-        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, vertices.size() * sizeof(float), vertices.data());
 
         glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
-
-        cur_height += (line_space + sh);
     }
 
     glBindVertexArray(0);
@@ -133,25 +114,7 @@ bool CXPlayerRendererText::render(int width, int height, const std::string & str
     return true;
 }
 
-bool CXPlayerRendererText::initFont(const std::string & path, int size)
-{
-    if (path.empty() || size < 1)
-    {
-        xplayer_log_warn("Font path or size is invalid");
-        return false;
-    }
-
-    _ctx = TTF_OpenFont(path.c_str(), size);
-    if (nullptr == _ctx)
-    {
-        xplayer_log_error("TTF_OpenFont error: %s", TTF_GetError());
-        return false;
-    }
-
-    return true;
-}
-
-bool CXPlayerRendererText::initGL()
+bool CXPlayerRendererOsdOpenGL::initGL()
 {
     // 顶点着色器
     GLuint vs = xgl::compileShader(GL_VERTEX_SHADER, "shaders/xplayer_common.vs");
@@ -204,7 +167,7 @@ bool CXPlayerRendererText::initGL()
     return true;
 }
 
-void CXPlayerRendererText::initVertices()
+void CXPlayerRendererOsdOpenGL::initVertices()
 {
     const GLuint indices[] =
     {
@@ -234,7 +197,7 @@ void CXPlayerRendererText::initVertices()
     glBindVertexArray(0); // 解绑字体 VAO
 }
 
-void CXPlayerRendererText::deinitVertices()
+void CXPlayerRendererOsdOpenGL::deinitVertices()
 {
     if (0 != _vao)
     {
@@ -255,18 +218,13 @@ void CXPlayerRendererText::deinitVertices()
     }
 }
 
-void CXPlayerRendererText::setColor(SDL_Color & c)
+void CXPlayerRendererOsdOpenGL::setColor(SDL_Color & c)
 {
-    auto color = CXPlayerConfig::uniqueInstance().get<xplayer_font_color_t>();
+    ICXPlayerRendererOsd::setColor(c);
 
-    c.r = static_cast<uint8_t>(color.red);
-    c.g = static_cast<uint8_t>(color.green);
-    c.b = static_cast<uint8_t>(color.blue);
-    c.a = static_cast<uint8_t>(color.alpha);
-
-    const auto r = static_cast<float>(color.red) / 255.f;
-    const auto g = static_cast<float>(color.green) / 255.f;
-    const auto b = static_cast<float>(color.blue) / 255.f;
-    const auto a = static_cast<float>(color.alpha) / 255.f;
+    const auto r = static_cast<float>(c.r) / 255.f;
+    const auto g = static_cast<float>(c.g) / 255.f;
+    const auto b = static_cast<float>(c.b) / 255.f;
+    const auto a = static_cast<float>(c.a) / 255.f;
     glUniform4f(_loc_color, r, g, b, a);
 }

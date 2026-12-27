@@ -8,7 +8,9 @@
 
 #include "xplayer_definitions.h"
 
-class CXPlayerRendererText;
+class ICXPlayerRendererOsd;
+struct ID3D11Device;
+struct ID3D11DeviceContext;
 
 class ICXPlayerRendererVideo
 {
@@ -36,6 +38,12 @@ public:
     virtual XPLAYER_VIDEO_RENDERER_TYPE getType() const = 0;
 
 protected:
+    // 初始化OSD
+    bool initOSD(ID3D11Device * device, ID3D11DeviceContext * ctx);
+    // 销毁OSD
+    void deinitOSD();
+
+protected:
     // 渲染器类型
     XPLAYER_VIDEO_RENDERER_TYPE _type = XPLAYER_VIDEO_RENDERER_NONE;
 
@@ -48,6 +56,9 @@ protected:
     std::atomic_int _height = 0;
     // 窗口改变
     std::atomic_bool _wnd_changed = { false };
+
+    // osd渲染器
+    std::unique_ptr<ICXPlayerRendererOsd> _osd;
 };
 
 class CXPlayerRendererVideoFactory

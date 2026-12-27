@@ -1,4 +1,4 @@
-#ifndef __XPLAYER_RENDERER_VIDEO_D3D11_H__
+﻿#ifndef __XPLAYER_RENDERER_VIDEO_D3D11_H__
 #define __XPLAYER_RENDERER_VIDEO_D3D11_H__
 
 #include "xplayer_renderer_video.h"
