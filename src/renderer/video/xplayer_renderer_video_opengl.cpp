@@ -71,9 +71,13 @@ bool CXPlayerRendererVideoOpenGL::initialize(void * hwnd, int width, int height,
         return false;
     }
 
-    while (XPLAYER_RENDERER_READY == _state.load())
+    std::unique_lock<std::mutex> lck(_mtx);
+    _cond.wait(lck, [&] { return XPLAYER_RENDERER_READY != _state.load(); });
+
+    if (XPLAYER_RENDERER_FAIL == _state.load())
     {
-        std::this_thread::sleep_for(std::chrono::microseconds(20));
+        shutdown();
+        return false;
     }
 
     return true;
@@ -573,10 +577,12 @@ void CXPlayerRendererVideoOpenGL::renderThr()
     {
         xplayer_log_warn("startup failed");
         _state.store(XPLAYER_RENDERER_FAIL);
+        _cond.notify_one();
         return;
     }
 
     _state.store(XPLAYER_RENDERER_RUN);
+    _cond.notify_one();
 
     glViewport(0, 0, _width.load(), _height.load());
 
