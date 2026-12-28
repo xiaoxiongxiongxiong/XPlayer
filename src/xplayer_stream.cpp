@@ -81,6 +81,8 @@ void CXPlayerStream::uninit()
         return;
 
     _running.store(false);
+    _cond.notify_one();
+    _frms_cond.notify_one();
     if (_thr.joinable())
         _thr.join();
 
@@ -130,6 +132,7 @@ bool CXPlayerStream::send(AVPacket & pkt, int64_t ver, const bool & over)
     if (over)
     {
         _demux_over.store(true);
+        _cond.notify_one();
         return true;
     }
 
@@ -155,6 +158,7 @@ bool CXPlayerStream::send(AVPacket & pkt, int64_t ver, const bool & over)
     if (!_bsf)
     {
         _pkts.push(std::make_pair(ver, pkt));
+        _cond.notify_one();
         return true;
     }
 
@@ -178,6 +182,7 @@ bool CXPlayerStream::send(AVPacket & pkt, int64_t ver, const bool & over)
         if (got)
         {
             _pkts.push(std::make_pair(ver, tmp));
+            _cond.notify_one();
         }
     } while (got);
 
@@ -189,12 +194,13 @@ bool CXPlayerStream::recv(std::shared_ptr<AVFrame> & frm, bool & got, bool & ove
     if (!_frms.pop(frm))
     {
         got = false;
-        over = _demux_over.load();
+        over = _decode_over.load();
         return true;
     }
 
     got = true;
     over = false;
+    _frms_cond.notify_one();
 
     return true;
 }
@@ -202,10 +208,11 @@ bool CXPlayerStream::recv(std::shared_ptr<AVFrame> & frm, bool & got, bool & ove
 void CXPlayerStream::clear()
 {
     _need_reset.store(true);
-    while (_running.load() && _need_reset.load())
-    {
-        std::this_thread::sleep_for(std::chrono::microseconds(20));
-    }
+    _cond.notify_one();
+    _frms_cond.notify_one();
+
+    std::unique_lock<std::mutex> lck(_reset_mtx);
+    _reset_cond.wait(lck, [&] { return !_running.load() || !_need_reset.load(); });
 }
 
 bool CXPlayerStream::isFull()
@@ -262,7 +269,7 @@ bool CXPlayerStream::createFilter()
     _bsf = std::make_unique<CXPlayerFilterBsf>();
     if (nullptr == _bsf)
     {
-        xplayer_log_warn("Create filter failed");
+        xplayer_log_error("Create filter failed");
         return false;
     }
 
@@ -301,6 +308,8 @@ bool CXPlayerStream::createDecoder()
         _decoder = CXPlayerDecoderFactory::create(XPLAYER_DECODER_HARDWARE, _codecpar, specs);
         if (nullptr != _decoder)
             return true;
+
+        xplayer_log_warn("Create hardware decoder failed, use software");
     }
 
     _decoder = CXPlayerDecoderFactory::create(XPLAYER_DECODER_SOFTWARE, _codecpar);
@@ -337,7 +346,7 @@ bool CXPlayerStream::initRescaler(int format, int width, int height)
     _rescaler = std::make_unique<CXPlayerVideoRescaler>();
     if (nullptr == _rescaler)
     {
-        xplayer_log_warn("Create CXPlayerVideoRescaler instance failed");
+        xplayer_log_error("Create CXPlayerVideoRescaler instance failed");
         return false;
     }
 
@@ -347,7 +356,6 @@ bool CXPlayerStream::initRescaler(int format, int width, int height)
     {
         pix_fmt = _formats[0];
     }
-    _pix_format.store(pix_fmt);
 
     CXPlayerVideoInfo src(static_cast<AVPixelFormat>(format), width, height);
     CXPlayerVideoInfo dst(pix_fmt, width, height);
@@ -386,7 +394,7 @@ bool CXPlayerStream::initResampler(const AVChannelLayout & layout, int format, i
     _resampler = std::make_unique<CXPlayerAudioResampler>();
     if (nullptr == _resampler)
     {
-        xplayer_log_warn("Create CXPlayerAudioResampler instance failed");
+        xplayer_log_error("Create CXPlayerAudioResampler instance failed");
         return false;
     }
 
@@ -454,20 +462,17 @@ void CXPlayerStream::uninitAudioSpeex()
 
 void CXPlayerStream::decodeThr()
 {
-    bool flag = false;
+    bool flush_decoder = false;
     while (_running.load())
     {
+        std::unique_lock<std::mutex> lck(_mtx);
+        _cond.wait(lck, [&] { return !_running.load() || !_pkts.empty() || _demux_over.load() || _need_reset.load(); });
+
         if (_need_reset.load())
         {
             reset();
             _need_reset.store(false);
-        }
-
-        // 无包且未结束
-        if (_pkts.empty() && !_demux_over.load())
-        {
-            std::this_thread::sleep_for(std::chrono::microseconds(20));
-            continue;
+            _reset_cond.notify_one();
         }
 
         std::pair<int64_t, AVPacket> tmp;
@@ -478,9 +483,9 @@ void CXPlayerStream::decodeThr()
             if (tmp.first < _ver.load())
             {
                 av_packet_unref(&pkt);
-                if (!flag)
+                if (!flush_decoder)
                 {
-                    flag = true;
+                    flush_decoder = true;
                     _decoder->clear();
                 }
                 continue;
@@ -488,17 +493,19 @@ void CXPlayerStream::decodeThr()
 
             succ = _decoder->send(&pkt);
             av_packet_unref(&pkt);
-            flag = false;
+            flush_decoder = false;
         }
-        else if (!_flushed.load())
+        else if (_demux_over.load() && !_flushed.load())
         {
             succ = _decoder->send(nullptr);
             _flushed.store(true);
         }
+        else
+            continue;
 
         if (!succ)
         {
-            _decode_error.store(true);
+            xplayer_log_warn("Send AVPacket failed");
             break;
         }
 
@@ -519,6 +526,14 @@ void CXPlayerStream::decodeThr()
             succ = _decoder->recv(frm.get(), got, over);
             if (got)
             {
+                {
+                    std::unique_lock<std::mutex> frms_lck(_frms_mtx);
+                    _frms_cond.wait(frms_lck, [&] { return !_running.load() || _frms.size() <= _max_frms || _need_reset.load(); });
+
+                    if (!_running.load() || _need_reset.load())
+                        break;
+                }
+
                 if (AVMEDIA_TYPE_VIDEO == _codecpar->codec_type)
                     processVideoFrame(frm);
                 else if (AVMEDIA_TYPE_AUDIO == _codecpar->codec_type)
@@ -527,7 +542,7 @@ void CXPlayerStream::decodeThr()
 
             if (!succ)
             {
-                _decode_error.store(true);
+                xplayer_log_warn("Recv AVFrame failed");
                 break;
             }
 
@@ -537,12 +552,9 @@ void CXPlayerStream::decodeThr()
                 break;
             }
         } while (got);
-
-        while (_running.load() && !_need_reset.load() && _frms.size() > _max_frms)
-        {
-            std::this_thread::sleep_for(std::chrono::microseconds(20));
-        }
     }
+
+    _running.store(false);
 }
 
 bool CXPlayerStream::processVideoFrame(const std::shared_ptr<AVFrame> & src)
@@ -683,6 +695,7 @@ void CXPlayerStream::reset()
 
     _pkts.clear();
     _frms.clear();
+    _frms_cond.notify_one();
     _pkt_dts = AV_NOPTS_VALUE;
     if (_decoder)
         _decoder->clear();

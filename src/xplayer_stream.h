@@ -6,6 +6,8 @@
 #include <atomic>
 #include <memory>
 #include <thread>
+#include <mutex>
+#include <condition_variable>
 
 extern "C" {
 #include "libavcodec/packet.h"
@@ -114,10 +116,6 @@ private:
     std::atomic_bool _demux_over = { false };
     // 是否解码结束
     std::atomic_bool _decode_over = { false };
-    // 是否解码错误
-    std::atomic_bool _decode_error = { false };
-    // 是否需要重置
-    std::atomic_bool _need_reset = { false };
     // 最新版本号
     std::atomic_int64_t _ver = { 0 };
 
@@ -137,8 +135,6 @@ private:
 
     // 画幅转换器
     std::unique_ptr<CXPlayerVideoRescaler> _rescaler = nullptr;
-    // 最终像素格式
-    std::atomic<AVPixelFormat> _pix_format = { AV_PIX_FMT_NONE };
     // 重采样器
     std::unique_ptr<CXPlayerAudioResampler> _resampler = nullptr;
 
@@ -148,6 +144,13 @@ private:
     std::atomic<double> _speed = { 1.0 };
     // 缓冲
     std::vector<uint8_t> _cache;
+
+    // 是否需要重置
+    std::atomic_bool _need_reset = { false };
+    // 重置锁
+    std::mutex _reset_mtx;
+    // 重置信号量
+    std::condition_variable _reset_cond;
 
     // 队列长度上限
     int _max_pkts = 0;
@@ -160,11 +163,19 @@ private:
     int _max_frms = 5;
     // 解码后数据
     CXPlayerQueue<std::shared_ptr<AVFrame>> _frms;
+    // 锁
+    std::mutex _frms_mtx;
+    //
+    std::condition_variable _frms_cond;
 
     // 运行标记
     std::atomic_bool _running = { false };
     // 解码线程
     std::thread _thr;
+    // 锁
+    std::mutex _mtx;
+    //
+    std::condition_variable _cond;
 };
 
 #endif
