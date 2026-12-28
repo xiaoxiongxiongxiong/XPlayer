@@ -11,7 +11,21 @@ CMenuWidget::CMenuWidget(QWidget *parent)
     setFixedHeight(30); // 与原生菜单栏高度一致
     // 创建菜单栏
     m_pMenuBar = new QMenuBar(this);
-
+    m_pMenuBar->setObjectName("m_pMenuBar");
+    m_pMenuBar->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    m_pMenuBar->setStyleSheet(
+        "#m_pMenuBar {"
+        "   background-color: #333333;"
+        "   border: none;"
+        "   border-bottom: none;"
+        "}"
+        "#m_pMenuBar::item {"
+        "   padding: 7px 7px;"
+        "   background: transparent;"
+        "}"
+        "#m_pMenuBar::item:selected {"
+        "   background: #555555;"
+        "}");
     ui.horizontalLayout->insertWidget(0, m_pMenuBar);
 
     connect(ui.m_btnMin, &QPushButton::clicked, this, &CMenuWidget::onBtnClickedMinimize);
