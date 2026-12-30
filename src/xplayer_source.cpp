@@ -307,7 +307,7 @@ bool CXPlayerSource::createStreams()
             return false;
         }
 
-        if (!si->init(stream->codecpar, stream->time_base))
+        if (!si->init(stream->codecpar, stream->time_base, stream->avg_frame_rate))
         {
             xplayer_log_warn("Stream '%d' init failed in url %s", i, _name.c_str());
             destroyStreams();

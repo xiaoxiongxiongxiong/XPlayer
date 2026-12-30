@@ -30,7 +30,7 @@ public:
     ~CXPlayerStream();
 
     // 创建
-    bool init(const AVCodecParameters * codec_par, const AVRational & timebase);
+    bool init(const AVCodecParameters * codec_par, const AVRational & timebase, const AVRational & fps);
     // 销毁
     void uninit();
 

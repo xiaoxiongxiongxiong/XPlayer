@@ -25,7 +25,7 @@ CXPlayerStream::~CXPlayerStream()
     _index = -1;
 }
 
-bool CXPlayerStream::init(const AVCodecParameters * codecpar, const AVRational & timebase)
+bool CXPlayerStream::init(const AVCodecParameters * codecpar, const AVRational & timebase, const AVRational & fps)
 {
     if (nullptr == codecpar)
     {
@@ -44,6 +44,10 @@ bool CXPlayerStream::init(const AVCodecParameters * codecpar, const AVRational &
     else if (AVMEDIA_TYPE_VIDEO == codecpar->codec_type)
     {
         auto pkts = static_cast<float>(av_q2d(codecpar->framerate));
+        if (0 == codecpar->framerate.den || 0 == codecpar->framerate.num)
+            pkts = static_cast<float>(av_q2d(fps));
+        if (pkts < 1.0f && (0 == fps.den || 0 == fps.num))
+            pkts = 25.0f;
         _max_pkts = static_cast<int>(ceil(radio * pkts));
     }
     else
@@ -668,18 +672,14 @@ std::shared_ptr<AVFrame> CXPlayerStream::makeAudioFrame(const std::shared_ptr<AV
     int ret = av_frame_copy_props(frm.get(), src.get());
     if (0 != ret)
     {
-        char buff[AV_ERROR_MAX_STRING_SIZE] = {};
-        av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xplayer_log_warn("%s", buff);
+        xplayer_log_warn("%s", xpu_ffmpeg_error(ret).c_str());
         return nullptr;
     }
 
     ret = av_frame_get_buffer(frm.get(), 0);
     if (0 != ret)
     {
-        char buff[AV_ERROR_MAX_STRING_SIZE] = {};
-        av_make_error_string(buff, AV_ERROR_MAX_STRING_SIZE, ret);
-        xplayer_log_warn("%s", buff);
+        xplayer_log_warn("%s", xpu_ffmpeg_error(ret).c_str());
         return nullptr;
     }
 
