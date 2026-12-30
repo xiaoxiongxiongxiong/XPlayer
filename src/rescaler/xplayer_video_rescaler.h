@@ -46,14 +46,7 @@ public:
     bool updateParameters(const CXPlayerVideoInfo & dst, const bool & flag = false);
 
     // 转换
-    bool rescale(const AVFrame * in_frm, uint8_t ** data, int * linesize);
-
-    // 转换
     bool rescale(const AVFrame * src, AVFrame * dst);
-
-protected:
-    // 拷贝数据帧
-    void copyFrame(AVFrame * dst_frm, const AVFrame * src_frm);
 
 private:
     // 是否需要转换
@@ -64,11 +57,6 @@ private:
 
     // 目标
     CXPlayerVideoInfo _dst;
-
-    // 输出数据
-    uint8_t * _out_data[AV_NUM_DATA_POINTERS] = { nullptr };
-    // 输出行
-    int _out_linesize[AV_NUM_DATA_POINTERS] = { 0 };
 
     // 视频转换器
     SwsContext * _rescaler = nullptr;
