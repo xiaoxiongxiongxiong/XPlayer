@@ -20,6 +20,8 @@ public:
 
     bool operator==(const CXPlayerAudioInfo & other) const;
 
+    bool equal(AVChannelLayout layout, enum AVSampleFormat fmt, int sample_rate);
+
 public:
     // 声道排列
     AVChannelLayout _layout{};
@@ -38,36 +40,23 @@ public:
     ~CXPlayerAudioResampler() = default;
 
     // 创建转换器
-    bool create(const CXPlayerAudioInfo & src, const CXPlayerAudioInfo & dst, int frame_size);
+    bool create(const CXPlayerAudioInfo & src, const CXPlayerAudioInfo & dst);
 
     // 销毁
     void destroy();
 
     // 转换
-    bool resample(const AVFrame * in_frm, uint8_t ** out_data, int * out_len);
-
-protected:
-    // 调整缓冲区大小
-    bool resizeCache(int nb_samples);
+    bool resample(const AVFrame * src, AVFrame * dst);
 
 private:
     // 是否需要转换
     bool _need_rescale = true;
 
-    // 输入帧大小
-    int _in_nb_samples = 0;
     // 输入音频信息
     CXPlayerAudioInfo _in;
 
     // 输出音频信息
     CXPlayerAudioInfo _out;
-
-    int _out_max_nb_samples = 0;
-
-    // 输出内容长度
-    int _out_size[AV_NUM_DATA_POINTERS] = { 0 };
-    // 输出内容
-    uint8_t * _out_data[AV_NUM_DATA_POINTERS] = { nullptr };
 
     // 转换器
     SwrContext * _swr_ctx = nullptr;

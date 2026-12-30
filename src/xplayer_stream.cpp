@@ -402,7 +402,7 @@ bool CXPlayerStream::initResampler(const AVChannelLayout & layout, int format, i
     AVChannelLayout dst_layout{};
     av_channel_layout_default(&dst_layout, 2);
     CXPlayerAudioInfo dst(dst_layout, AV_SAMPLE_FMT_S16, sample_rate);
-    if (!_resampler->create(src, dst, _codecpar->frame_size))
+    if (!_resampler->create(src, dst))
     {
         xplayer_log_warn("Create resampler failed");
         _resampler.reset();
@@ -594,9 +594,17 @@ bool CXPlayerStream::processAudioFrame(const std::shared_ptr<AVFrame> & src)
     if (!initResampler(src->ch_layout, src->format, src->sample_rate))
         return false;
 
-    uint8_t * data = nullptr;
-    int len = 0;
-    if (!_resampler->resample(src.get(), &data, &len))
+    std::shared_ptr<AVFrame> frm(av_frame_alloc(), [](AVFrame * f)
+    {
+        if (f) av_frame_free(&f);
+    });
+    if (nullptr == frm)
+    {
+        xplayer_log_warn("No enough memory");
+        return false;
+    }
+
+    if (!_resampler->resample(src.get(), frm.get()))
     {
         xplayer_log_warn("resample failed");
         return false;
@@ -604,10 +612,6 @@ bool CXPlayerStream::processAudioFrame(const std::shared_ptr<AVFrame> & src)
 
     if (1.0 == _speed.load())
     {
-        auto frm = makeAudioFrame(src, data, len);
-        if (nullptr == frm)
-            return false;
-
         _frms.push(frm);
         return true;
     }
@@ -615,13 +619,14 @@ bool CXPlayerStream::processAudioFrame(const std::shared_ptr<AVFrame> & src)
     if (!initAudioSpeex(2, src->sample_rate, _codecpar->frame_size))
         return false;
 
-    if (!_speex->send(data, len))
+    if (!_speex->send(frm->data[0], frm->linesize[0]))
     {
         xplayer_log_warn("%s", _speex->err());
         return false;
     }
 
     int bytes = 0;
+    const auto len = frm->linesize[0];
     do 
     {
         std::vector<uint8_t> cache(len);
@@ -633,11 +638,11 @@ bool CXPlayerStream::processAudioFrame(const std::shared_ptr<AVFrame> & src)
         if (_cache.size() < len)
             continue;
 
-        auto frm = makeAudioFrame(src, _cache.data(), len);
-        if (nullptr == frm)
+        auto tmp = makeAudioFrame(src, _cache.data(), len);
+        if (nullptr == tmp)
             return false;
 
-        _frms.push(frm);
+        _frms.push(tmp);
         _cache.erase(_cache.begin(), _cache.begin() + len);
     } while (bytes > 0);
 

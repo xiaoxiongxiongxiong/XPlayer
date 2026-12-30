@@ -24,8 +24,21 @@ bool CXPlayerAudioInfo::operator==(const CXPlayerAudioInfo & other) const
     return true;
 }
 
+bool CXPlayerAudioInfo::equal(AVChannelLayout layout, enum AVSampleFormat fmt, int sample_rate)
+{
+    if (0 != av_channel_layout_compare(&_layout, &layout))
+        return false;
 
-bool CXPlayerAudioResampler::create(const CXPlayerAudioInfo & src, const CXPlayerAudioInfo & dst, int frame_size)
+    if (_fmt != fmt)
+        return false;
+
+    if (_sample_rate != sample_rate)
+        return false;
+
+    return true;
+}
+
+bool CXPlayerAudioResampler::create(const CXPlayerAudioInfo & src, const CXPlayerAudioInfo & dst)
 {
     if (src._fmt <= AV_SAMPLE_FMT_NONE || src._fmt >= AV_SAMPLE_FMT_NB)
     {
@@ -48,8 +61,7 @@ bool CXPlayerAudioResampler::create(const CXPlayerAudioInfo & src, const CXPlaye
     _in._fmt = src._fmt;
     _out._fmt = dst._fmt;
 
-    if (0 == av_channel_layout_compare(&dst._layout, &src._layout) &&
-        dst._fmt == src._fmt && dst._sample_rate == src._sample_rate)
+    if (src == dst)
     {
         _need_rescale = false;
         return true;
@@ -74,7 +86,6 @@ bool CXPlayerAudioResampler::create(const CXPlayerAudioInfo & src, const CXPlaye
 
     _in = src;
     _out = dst;
-    _in_nb_samples = frame_size;
     _need_rescale = true;
 
     return true;
@@ -88,40 +99,36 @@ void CXPlayerAudioResampler::destroy()
         swr_free(&_swr_ctx);
         _swr_ctx = nullptr;
     }
-
-    if (nullptr != _out_data[0])
-    {
-        av_freep(&_out_data[0]);
-        memset(_out_data, 0, AV_NUM_DATA_POINTERS);
-        memset(_out_size, 0, AV_NUM_DATA_POINTERS);
-    }
-
-    _in_nb_samples = 0;
-    _out_max_nb_samples = 0;
 }
 
-bool CXPlayerAudioResampler::resample(const AVFrame * in_frm, uint8_t ** out_data, int * out_len)
+bool CXPlayerAudioResampler::resample(const AVFrame * src, AVFrame * dst)
 {
-    if (nullptr == in_frm)
+    if (nullptr == src || nullptr == dst)
     {
         xplayer_log_warn("Input param is nullptr!");
         return false;
     }
 
-    if (in_frm->sample_rate != _in._sample_rate || in_frm->format != _in._fmt ||
-        0 != av_channel_layout_compare(&in_frm->ch_layout, &_in._layout))
+    if (!_in.equal(src->ch_layout, static_cast<AVSampleFormat>(src->format), src->sample_rate))
     {
-        CXPlayerAudioInfo pai(in_frm->ch_layout, static_cast<AVSampleFormat>(in_frm->format), in_frm->sample_rate);
+        CXPlayerAudioInfo pai(src->ch_layout, static_cast<AVSampleFormat>(src->format), src->sample_rate);
         destroy();
-        auto frame_size = _in_nb_samples;
-        if (!create(pai, _out, frame_size))
+        if (!create(pai, _out))
+        {
+            xplayer_log_warn("Reopen resampler failed!");
             return false;
+        }
     }
 
     if (!_need_rescale)
     {
-        *out_data = in_frm->data[0];
-        *out_len = av_samples_get_buffer_size(_out_size, in_frm->ch_layout.nb_channels, in_frm->nb_samples, _in._fmt, 0);
+        int ret = av_frame_ref(dst, src);
+        if (0 != ret)
+        {
+            xplayer_log_warn("av_frame_ref failed, err: %s", xpu_ffmpeg_error(ret).c_str());
+            return false;
+        }
+
         return true;
     }
 
@@ -131,60 +138,16 @@ bool CXPlayerAudioResampler::resample(const AVFrame * in_frm, uint8_t ** out_dat
         return false;
     }
 
-    int in_samples_per_channel = 0;
-    int out_samples_per_channel = 0;
-    const auto out_channels = _out._layout.nb_channels;
+    dst->format = _out._fmt;
+    dst->sample_rate = _out._sample_rate;
+    av_channel_layout_copy(&dst->ch_layout, &_out._layout);
 
-    in_samples_per_channel = in_frm->linesize[0] / av_get_bytes_per_sample(_in._fmt);
-    if (!av_sample_fmt_is_planar(_in._fmt))
-        in_samples_per_channel /= in_frm->ch_layout.nb_channels;
-    out_samples_per_channel = swr_get_out_samples(_swr_ctx, in_samples_per_channel);
-    if (!resizeCache(out_samples_per_channel))
+    int ret = swr_convert_frame(_swr_ctx, dst, src);
+    if (0 != ret)
     {
-        xplayer_log_warn("resizeCache failed.");
+        xplayer_log_error("swr_convert_frame failed, err: %s", xpu_ffmpeg_error(ret).c_str());
         return false;
     }
-
-    int ret = swr_convert(_swr_ctx, _out_data, out_samples_per_channel, (const uint8_t **)in_frm->data, _in_nb_samples);
-    if (ret <= 0)
-    {
-        xplayer_log_error("swr_convert failed, err: %s", xpu_ffmpeg_error(ret).c_str());
-        return false;
-    }
-
-    int buf_size = av_samples_get_buffer_size(_out_size, out_channels, ret, _out._fmt, 0);
-    if (buf_size < 0)
-    {
-        xplayer_log_error("Could not get sample buffer size, err: %s", xpu_ffmpeg_error(buf_size).c_str());
-        return false;
-    }
-    *out_data = _out_data[0];
-    *out_len = buf_size;
-
-    return true;
-}
-
-bool CXPlayerAudioResampler::resizeCache(const int nb_samples)
-{
-    if (nb_samples <= _out_max_nb_samples)
-        return true;
-
-    if (nullptr != _out_data[0])
-    {
-        av_freep(&_out_data[0]);
-        memset(_out_data, 0, AV_NUM_DATA_POINTERS);
-        memset(_out_size, 0, AV_NUM_DATA_POINTERS);
-    }
-
-    const auto out_channels = _out._layout.nb_channels;
-    int ret = av_samples_alloc(_out_data, _out_size, out_channels, nb_samples, _out._fmt, 1);
-    if (ret < 0)
-    {
-        xplayer_log_error("av_samples_alloc failed, err: %s", xpu_ffmpeg_error(ret).c_str());
-        return false;
-    }
-
-    _out_max_nb_samples = nb_samples;
 
     return true;
 }
