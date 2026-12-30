@@ -12,13 +12,19 @@ class ICXPlayerRendererOsd;
 struct ID3D11Device;
 struct ID3D11DeviceContext;
 
+typedef struct _xplayer_renderer_video_param_t
+{
+    double rotation;  // 旋转角度
+    void * data;      // 自定义参数，d3d11目前为ID3D11Device
+} xplayer_renderer_video_param_t;
+
 class ICXPlayerRendererVideo
 {
 public:
     virtual ~ICXPlayerRendererVideo() = default;
 
     // 初始化
-    virtual bool initialize(void * hwnd, int width, int height, void * data = nullptr) = 0;
+    virtual bool initialize(void * hwnd, int width, int height, const xplayer_renderer_video_param_t & rvp) = 0;
 
     // 释放资源
     virtual void shutdown() = 0;
@@ -56,6 +62,9 @@ protected:
     std::atomic_int _height = 0;
     // 窗口改变
     std::atomic_bool _wnd_changed = { false };
+
+    // 旋转角度
+    double _angle = 0.0;
 
     // osd渲染器
     std::unique_ptr<ICXPlayerRendererOsd> _osd;

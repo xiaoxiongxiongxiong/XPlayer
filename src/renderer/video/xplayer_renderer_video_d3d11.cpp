@@ -17,22 +17,22 @@ CXPlayerRendererVideoD3D11::~CXPlayerRendererVideoD3D11()
     shutdown();
 }
 
-bool CXPlayerRendererVideoD3D11::initialize(void * hwnd, int width, int height, void * data)
+bool CXPlayerRendererVideoD3D11::initialize(void * hwnd, int width, int height, const xplayer_renderer_video_param_t & rvp)
 {
-    if (nullptr == hwnd || width <= 0 || height <= 0 || nullptr == data)
+    if (nullptr == hwnd || width <= 0 || height <= 0 || nullptr == rvp.data)
     {
         xplayer_log_warn("Input param is invalid");
         return false;
     }
 
-    _device = reinterpret_cast<ID3D11Device *>(data);
+    _device = reinterpret_cast<ID3D11Device *>(rvp.data);
     _hwnd = reinterpret_cast<HWND>(hwnd);
     _width.store(width);
     _height.store(height);
+    _angle = rvp.rotation;
 
     _device->GetImmediateContext(&_ctx);
 
-    // 2. 反查 Factory 并创建 SwapChain (Flip Model)
     Microsoft::WRL::ComPtr<IDXGIDevice> dxgi_device;
     Microsoft::WRL::ComPtr<IDXGIAdapter> dxgi_adapter;
     Microsoft::WRL::ComPtr<IDXGIFactory2> dxgi_factory;
@@ -73,6 +73,13 @@ bool CXPlayerRendererVideoD3D11::initialize(void * hwnd, int width, int height, 
         xplayer_log_error("CreateSwapChainForHwnd failed: 0x%x", hr);
         return false;
     }
+
+    if (-90 == rvp.rotation || 270 == rvp.rotation)
+        _swap_chain->SetRotation(DXGI_MODE_ROTATION_ROTATE270);
+    else if (90 == rvp.rotation)
+        _swap_chain->SetRotation(DXGI_MODE_ROTATION_ROTATE90);
+    else if (180 == rvp.rotation)
+        _swap_chain->SetRotation(DXGI_MODE_ROTATION_ROTATE180);
 
     if (!initRenderTargetView())
     {

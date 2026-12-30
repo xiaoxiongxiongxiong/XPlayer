@@ -33,7 +33,7 @@ CXPlayerRendererVideoOpenGL::~CXPlayerRendererVideoOpenGL()
     shutdown();
 }
 
-bool CXPlayerRendererVideoOpenGL::initialize(void * hwnd, int width, int height, void * data)
+bool CXPlayerRendererVideoOpenGL::initialize(void * hwnd, int width, int height, const xplayer_renderer_video_param_t & rvp)
 {
     if (nullptr == hwnd || width <= 0 || height <= 0)
     {
@@ -54,6 +54,7 @@ bool CXPlayerRendererVideoOpenGL::initialize(void * hwnd, int width, int height,
     _hwnd = reinterpret_cast<HWND>(hwnd);
     _width.store(width);
     _height.store(height);
+    _angle = rvp.rotation;
 
     _state.store(XPLAYER_RENDERER_READY);
 
@@ -401,17 +402,44 @@ void CXPlayerRendererVideoOpenGL::deinitShader()
     memset(_locs, -1, sizeof(_locs));
 }
 
+void CXPlayerRendererVideoOpenGL::getVertices(double angle, std::vector<float>& elems)
+{
+    if (-90 == angle || 270 == angle)
+    {
+        elems = {
+            // 位置              // 纹理坐标
+            -1.0f, -1.0f, 0.0f, 1.0f, 1.0f,
+             1.0f, -1.0f, 0.0f, 1.0f, 0.0f,
+            -1.0f,  1.0f, 0.0f, 0.0f, 1.0f,
+             1.0f,  1.0f, 0.0f, 0.0f, 0.0f
+        };
+    }
+    else if (180 == angle)
+    {
+        elems = {
+            // 位置              // 纹理坐标
+            -1.0f, -1.0f, 0.0f, 0.0f, 0.0f,
+             1.0f, -1.0f, 0.0f, 1.0f, 0.0f,
+            -1.0f,  1.0f, 0.0f, 0.0f, 1.0f,
+             1.0f,  1.0f, 0.0f, 1.0f, 1.0f
+        };
+    }
+    else
+    {
+        elems = {
+            // 位置              // 纹理坐标
+            -1.0f, -1.0f, 0.0f, 0.0f, 1.0f,
+             1.0f, -1.0f, 0.0f, 1.0f, 1.0f,
+            -1.0f,  1.0f, 0.0f, 0.0f, 0.0f,
+             1.0f,  1.0f, 0.0f, 1.0f, 0.0f
+        };
+    }
+}
+
 void CXPlayerRendererVideoOpenGL::initVertices()
 {
-    // 设置顶点数据
-    const float vertices[] =
-    {
-        // 位置              // 纹理坐标
-        -1.0f, -1.0f, 0.0f, 0.0f, 1.0f,
-         1.0f, -1.0f, 0.0f, 1.0f, 1.0f,
-        -1.0f,  1.0f, 0.0f, 0.0f, 0.0f,
-         1.0f,  1.0f, 0.0f, 1.0f, 0.0f
-    };
+    std::vector<float> vertices;
+    getVertices(_angle, vertices);
 
     const GLuint indices[] =
     {
@@ -426,7 +454,7 @@ void CXPlayerRendererVideoOpenGL::initVertices()
     glBindVertexArray(_vao);
 
     glBindBuffer(GL_ARRAY_BUFFER, _vbo);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), vertices.data(), GL_STATIC_DRAW);
 
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _ebo);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);

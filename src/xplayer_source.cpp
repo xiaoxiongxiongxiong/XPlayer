@@ -346,7 +346,12 @@ bool CXPlayerSource::initVideoRenderer(const void * data, int width, int height)
     if (-1 == _video_stream_index.load())
         return true;
 
-    if (!_video_renderer->initialize((void *)data, width, height, _streams[_video_stream_index.load()]->getDevice()))
+    const auto & stream = _streams[_video_stream_index.load()];
+    xplayer_renderer_video_param_t rvp{};
+    rvp.rotation = stream->getRotation();
+    rvp.data = stream->getDevice();
+
+    if (!_video_renderer->initialize((void *)data, width, height, rvp))
     {
         xplayer_log_warn("Init video renderer failed");
         _video_renderer.reset();

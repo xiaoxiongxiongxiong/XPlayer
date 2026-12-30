@@ -14,7 +14,7 @@ public:
 	~CXPlayerRendererVideoD3D11() override;
 
     // 初始化
-    bool initialize(void * hwnd, int width, int height, void * data = nullptr) override;
+    bool initialize(void * hwnd, int width, int height, const xplayer_renderer_video_param_t & rvp) override;
 
     // 释放资源
     void shutdown() override;
